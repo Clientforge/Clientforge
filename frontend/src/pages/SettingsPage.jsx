@@ -1614,16 +1614,37 @@ function EcwSection({
   const [fhirBaseUrl, setFhirBaseUrl] = useState(ecw.fhirBaseUrl || '');
   const [connectionMode, setConnectionMode] = useState(ecw.connectionMode || 'single_patient');
   const [ecwPatientId, setEcwPatientId] = useState(ecw.ecwPatientId || '');
-  const [ecwGroupId, setEcwGroupId] = useState(ecw.ecwGroupId || '');
+  const initialGroupIds = () => {
+    if (Array.isArray(ecw.ecwGroupIds) && ecw.ecwGroupIds.length) return [...ecw.ecwGroupIds];
+    if (ecw.ecwGroupId) return [ecw.ecwGroupId];
+    return [''];
+  };
+  const [ecwGroupIds, setEcwGroupIds] = useState(initialGroupIds);
   const [pollEnabled, setPollEnabled] = useState(ecw.pollEnabled !== false);
 
   useEffect(() => {
     setFhirBaseUrl(ecw.fhirBaseUrl || '');
     setConnectionMode(ecw.connectionMode || 'single_patient');
     setEcwPatientId(ecw.ecwPatientId || '');
-    setEcwGroupId(ecw.ecwGroupId || '');
+    setEcwGroupIds(initialGroupIds());
     setPollEnabled(ecw.pollEnabled !== false);
-  }, [ecw.fhirBaseUrl, ecw.connectionMode, ecw.ecwPatientId, ecw.ecwGroupId, ecw.pollEnabled]);
+  }, [
+    ecw.fhirBaseUrl,
+    ecw.connectionMode,
+    ecw.ecwPatientId,
+    ecw.ecwGroupId,
+    ecw.ecwGroupIds,
+    ecw.pollEnabled,
+  ]);
+
+  const setGroupIdAt = (index, value) => {
+    setEcwGroupIds((prev) => prev.map((g, i) => (i === index ? value : g)));
+  };
+  const addGroupRow = () => setEcwGroupIds((prev) => [...prev, '']);
+  const removeGroupRow = (index) => {
+    setEcwGroupIds((prev) => (prev.length <= 1 ? [''] : prev.filter((_, i) => i !== index)));
+  };
+  const trimmedGroupIds = () => ecwGroupIds.map((g) => g.trim()).filter(Boolean);
 
   const connect = async () => {
     setBusy('connect');
@@ -1634,7 +1655,8 @@ function EcwSection({
       if (backendMode) {
         body.connectionMode = connectionMode === 'bulk' ? 'bulk' : 'single_patient';
         if (connectionMode === 'bulk') {
-          if (ecwGroupId.trim()) body.ecwGroupId = ecwGroupId.trim();
+          const ids = trimmedGroupIds();
+          if (ids.length) body.ecwGroupIds = ids;
         } else if (ecwPatientId.trim()) {
           body.ecwPatientId = ecwPatientId.trim();
         }
@@ -1671,7 +1693,12 @@ function EcwSection({
     setBusy('poll');
     setMsg('');
     try {
-      await api.put('/integrations/ecw', { pollEnabled });
+      const payload = { pollEnabled };
+      if (ecw.connectionMode === 'bulk' || connectionMode === 'bulk') {
+        const ids = trimmedGroupIds();
+        if (ids.length) payload.ecwGroupIds = ids;
+      }
+      await api.put('/integrations/ecw', payload);
       await onReload();
       setMsg('eClinicalWorks settings saved');
     } catch (err) {
@@ -1704,7 +1731,7 @@ function EcwSection({
           <>
             {' '}
             Backend Single Patient: one patient ID per connection. Backend Bulk: practice-enabled FHIR Group
-            export (~30 min) for all patients in the group.
+            export (~30 min) for all patients in each group; multiple groups are exported one at a time.
           </>
         )}
       </p>
@@ -1748,13 +1775,28 @@ function EcwSection({
               </div>
               {connectionMode === 'bulk' ? (
                 <div className="field" style={{ marginTop: 12 }}>
-                  <label>eCW Group ID</label>
-                  <input
-                    value={ecwGroupId}
-                    onChange={(e) => setEcwGroupId(e.target.value)}
-                    placeholder="Group id from eCW Enabled Groups"
-                  />
-                  <span className="field-hint">Required for Backend Bulk. Practice must enable this group for your app.</span>
+                  <label>eCW Group IDs</label>
+                  {ecwGroupIds.map((gid, index) => (
+                    <div key={`ecw-group-${index}`} style={{ display: 'flex', gap: 8, marginTop: index ? 8 : 0 }}>
+                      <input
+                        style={{ flex: 1 }}
+                        value={gid}
+                        onChange={(e) => setGroupIdAt(index, e.target.value)}
+                        placeholder="Group id from eCW Enabled Groups"
+                      />
+                      {ecwGroupIds.length > 1 && (
+                        <button type="button" className="btn-sm" onClick={() => removeGroupRow(index)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button type="button" className="btn-sm" style={{ marginTop: 8 }} onClick={addGroupRow}>
+                    Add another group
+                  </button>
+                  <span className="field-hint">
+                    Required for Backend Bulk. Practice must enable every group for your app.
+                  </span>
                 </div>
               ) : (
                 <div className="field" style={{ marginTop: 12 }}>
@@ -1786,10 +1828,54 @@ function EcwSection({
                   Mode: Backend Bulk (Group export)
                 </span>
               )}
-              {ecw.ecwGroupId && (
+              {(ecw.ecwGroups?.length > 0 || ecw.ecwGroupIds?.length > 0 || ecw.ecwGroupId) && (
                 <span className="field-hint" style={{ display: 'block' }}>
-                  Group: {ecw.ecwGroupId}
+                  Groups:
+                  {(ecw.ecwGroups?.length ? ecw.ecwGroups : (ecw.ecwGroupIds || [ecw.ecwGroupId].filter(Boolean))).map(
+                    (g) => {
+                      const id = typeof g === 'string' ? g : g.ecwGroupId;
+                      const detail = typeof g === 'object' && g ? g : null;
+                      return (
+                        <span key={id} style={{ display: 'block', marginLeft: 8 }}>
+                          {id}
+                          {detail?.exportInProgress && ' (export in progress)'}
+                          {detail?.lastBulkExportAt && (
+                            <> — last export: {new Date(detail.lastBulkExportAt).toLocaleString()}</>
+                          )}
+                          {detail?.lastPollError && (
+                            <span style={{ color: 'var(--danger, #c0392b)' }}>
+                              {' '}
+                              — error: {detail.lastPollError}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    },
+                  )}
                 </span>
+              )}
+              {ecw.connectionMode === 'bulk' && (
+                <div className="field" style={{ marginTop: 12 }}>
+                  <label>Edit Group IDs</label>
+                  {ecwGroupIds.map((gid, index) => (
+                    <div key={`ecw-group-edit-${index}`} style={{ display: 'flex', gap: 8, marginTop: index ? 8 : 0 }}>
+                      <input
+                        style={{ flex: 1 }}
+                        value={gid}
+                        onChange={(e) => setGroupIdAt(index, e.target.value)}
+                        placeholder="Group id"
+                      />
+                      {ecwGroupIds.length > 1 && (
+                        <button type="button" className="btn-sm" onClick={() => removeGroupRow(index)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button type="button" className="btn-sm" style={{ marginTop: 8 }} onClick={addGroupRow}>
+                    Add another group
+                  </button>
+                </div>
               )}
               {ecw.ecwPatientId && (
                 <span className="field-hint" style={{ display: 'block' }}>

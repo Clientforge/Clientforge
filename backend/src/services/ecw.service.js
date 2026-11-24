@@ -83,6 +83,122 @@ function isBulkConnection(row) {
   return row?.connection_mode === CONNECTION_MODE_BULK;
 }
 
+function normalizeEcwGroupId(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  return trimmed.startsWith('Group/') ? trimmed.slice('Group/'.length) : trimmed;
+}
+
+function normalizeEcwGroupIds({ ecwGroupId, ecwGroupIds } = {}) {
+  const fromArray = Array.isArray(ecwGroupIds) ? ecwGroupIds : [];
+  const singles = ecwGroupId ? [ecwGroupId] : [];
+  const seen = new Set();
+  const out = [];
+  for (const g of [...fromArray, ...singles]) {
+    const normalized = normalizeEcwGroupId(g);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    out.push(normalized);
+  }
+  return out;
+}
+
+function formatEcwGroupRow(g) {
+  return {
+    id: g.id,
+    ecwGroupId: g.ecw_group_id,
+    lastBulkExportAt: g.last_bulk_export_at || null,
+    lastPollError: g.last_poll_error || null,
+    exportInProgress: !!String(g.bulk_export_status_url || '').trim(),
+  };
+}
+
+function latestBulkExportAt(groups, row) {
+  let max = null;
+  for (const g of groups || []) {
+    const t = g.last_bulk_export_at ? new Date(g.last_bulk_export_at) : null;
+    if (t && !Number.isNaN(t.getTime()) && (!max || t > max)) max = t;
+  }
+  if (max) return max;
+  return row?.last_bulk_export_at || null;
+}
+
+function firstPollError(groups, row) {
+  for (const g of groups || []) {
+    if (g.last_poll_error) return g.last_poll_error;
+  }
+  return row?.last_poll_error || null;
+}
+
+async function listEcwGroups(tenantId) {
+  const result = await db.query(
+    `SELECT * FROM tenant_ecw_groups WHERE tenant_id = $1 ORDER BY created_at ASC`,
+    [tenantId],
+  );
+  return result.rows;
+}
+
+async function syncEcwGroups(tenantId, groupIds) {
+  const normalized = normalizeEcwGroupIds({ ecwGroupIds: groupIds });
+  const existing = await listEcwGroups(tenantId);
+  const existingSet = new Set(existing.map((g) => g.ecw_group_id));
+  const newSet = new Set(normalized);
+
+  for (const row of existing) {
+    if (!newSet.has(row.ecw_group_id)) {
+      await db.query('DELETE FROM tenant_ecw_groups WHERE id = $1', [row.id]);
+    }
+  }
+
+  for (const gid of normalized) {
+    if (!existingSet.has(gid)) {
+      await db.query(
+        `INSERT INTO tenant_ecw_groups (tenant_id, ecw_group_id, created_at, updated_at)
+         VALUES ($1, $2, NOW(), NOW())`,
+        [tenantId, gid],
+      );
+    }
+  }
+
+  const primary = normalized[0] || null;
+  await db.query(
+    `UPDATE tenant_ecw_connections SET ecw_group_id = $2, updated_at = NOW() WHERE tenant_id = $1`,
+    [tenantId, primary],
+  );
+}
+
+async function ensureEcwGroupsBackfilled(connection) {
+  if (!connection?.tenant_id || !isBulkConnection(connection)) return [];
+  let groups = await listEcwGroups(connection.tenant_id);
+  if (groups.length) return groups;
+
+  const gid = normalizeEcwGroupId(connection.ecw_group_id);
+  if (!gid) return [];
+
+  await db.query(
+    `INSERT INTO tenant_ecw_groups
+       (tenant_id, ecw_group_id, last_bulk_export_at, bulk_export_status_url,
+        bulk_export_job_started_at, last_poll_error, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+     ON CONFLICT (tenant_id, ecw_group_id) DO NOTHING`,
+    [
+      connection.tenant_id,
+      gid,
+      connection.last_bulk_export_at || null,
+      connection.bulk_export_status_url || null,
+      connection.bulk_export_job_started_at || null,
+      connection.last_poll_error || null,
+    ],
+  );
+  groups = await listEcwGroups(connection.tenant_id);
+  return groups;
+}
+
+async function getBulkGroupsForConnection(connection) {
+  const groups = await ensureEcwGroupsBackfilled(connection);
+  return groups;
+}
+
 async function resolveTokenUrl(fhirBaseUrl) {
   const override = (process.env.ECW_TOKEN_URL || '').trim();
   if (override) return override;
@@ -143,11 +259,12 @@ function connectionUsesBackend(row) {
   return authMode() === 'backend' || !!(row.ecw_patient_id && row.fhir_base_url && isBackendConfigured());
 }
 
-function isConnectionActive(row) {
+function isConnectionActive(row, { ecwGroups } = {}) {
   if (!row) return false;
   if (row.refresh_token_enc || row.access_token_enc) return true;
   if (!connectionUsesBackend(row) || !row.fhir_base_url) return false;
   if (isBulkConnection(row)) {
+    if (ecwGroups?.length) return true;
     return !!row.ecw_group_id;
   }
   return !!row.ecw_patient_id;
@@ -166,8 +283,10 @@ function formatConnection(row, tenantFlags = {}) {
       checkoutAutomations: !!tenantFlags.ecwCheckoutAutomations,
     };
   }
+  const ecwGroups = tenantFlags.ecwGroups || [];
+  const groupIds = ecwGroups.map((g) => g.ecw_group_id);
   return {
-    connected: isConnectionActive(row),
+    connected: isConnectionActive(row, { ecwGroups }),
     configured: isConfigured(),
     authMode: connectionUsesBackend(row) ? 'backend' : mode,
     backendConfigured: isBackendConfigured(),
@@ -175,11 +294,13 @@ function formatConnection(row, tenantFlags = {}) {
     fhirBaseUrl: row.fhir_base_url || null,
     connectionMode: row.connection_mode || CONNECTION_MODE_SINGLE,
     ecwPatientId: row.ecw_patient_id || null,
-    ecwGroupId: row.ecw_group_id || null,
+    ecwGroupId: groupIds[0] || row.ecw_group_id || null,
+    ecwGroupIds: groupIds.length ? groupIds : (row.ecw_group_id ? [row.ecw_group_id] : []),
+    ecwGroups: ecwGroups.map(formatEcwGroupRow),
     pollEnabled: row.poll_enabled !== false,
     lastEncounterPollAt: row.last_encounter_poll_at || null,
-    lastBulkExportAt: row.last_bulk_export_at || null,
-    lastPollError: row.last_poll_error || null,
+    lastBulkExportAt: latestBulkExportAt(ecwGroups, row),
+    lastPollError: firstPollError(ecwGroups, row),
     connectedAt: row.connected_at || null,
     checkoutAutomations: !!tenantFlags.ecwCheckoutAutomations,
     redirectUri: mode === 'oauth' ? redirectUri() : null,
@@ -331,8 +452,7 @@ async function saveTokens(
      ON CONFLICT (tenant_id) DO UPDATE SET
        fhir_base_url = COALESCE(EXCLUDED.fhir_base_url, tenant_ecw_connections.fhir_base_url),
        connection_mode = COALESCE(EXCLUDED.connection_mode, tenant_ecw_connections.connection_mode),
-       ecw_patient_id = EXCLUDED.ecw_patient_id,
-       ecw_group_id = EXCLUDED.ecw_group_id,
+       ecw_patient_id = COALESCE(EXCLUDED.ecw_patient_id, tenant_ecw_connections.ecw_patient_id),
        scope = COALESCE(EXCLUDED.scope, tenant_ecw_connections.scope),
        access_token_enc = EXCLUDED.access_token_enc,
        refresh_token_enc = COALESCE(EXCLUDED.refresh_token_enc, tenant_ecw_connections.refresh_token_enc),
@@ -494,6 +614,7 @@ async function connectBackend(
     fhirBaseUrl,
     ecwPatientId,
     ecwGroupId,
+    ecwGroupIds,
     connectionMode,
     testToken = true,
   } = {},
@@ -514,12 +635,13 @@ async function connectBackend(
 
   const mode = connectionMode === CONNECTION_MODE_BULK ? CONNECTION_MODE_BULK : CONNECTION_MODE_SINGLE;
   const patientId = (ecwPatientId || '').trim();
-  const groupId = (ecwGroupId || '').trim();
+  const groupIds = normalizeEcwGroupIds({ ecwGroupId, ecwGroupIds });
+  const groupId = groupIds[0] || null;
 
   if (mode === CONNECTION_MODE_BULK) {
-    if (!groupId) {
+    if (!groupIds.length) {
       throw Object.assign(
-        new Error('eCW Group ID is required for Backend Bulk API.'),
+        new Error('At least one eCW Group ID is required for Backend Bulk API.'),
         { statusCode: 400, isOperational: true },
       );
     }
@@ -558,6 +680,10 @@ async function connectBackend(
     );
   }
 
+  if (mode === CONNECTION_MODE_BULK) {
+    await syncEcwGroups(tenantId, groupIds);
+  }
+
   return getStatus(tenantId);
 }
 
@@ -575,10 +701,34 @@ async function handleOAuthCallback(code, state) {
 async function getStatus(tenantId) {
   const row = await getConnection(tenantId);
   const checkoutAutomations = await getTenantCheckoutFlag(tenantId);
-  return formatConnection(row, { ecwCheckoutAutomations: checkoutAutomations });
+  const ecwGroups = row && isBulkConnection(row) ? await listEcwGroups(tenantId) : [];
+  return formatConnection(row, { ecwCheckoutAutomations: checkoutAutomations, ecwGroups });
+}
+
+async function updateEcwGroupIds(tenantId, ecwGroupIds) {
+  const row = await getConnection(tenantId);
+  if (!row) {
+    throw Object.assign(new Error('eClinicalWorks not connected for tenant'), { statusCode: 400 });
+  }
+  if (!isBulkConnection(row)) {
+    throw Object.assign(new Error('Group IDs can only be updated for Backend Bulk connections'), {
+      statusCode: 400,
+      isOperational: true,
+    });
+  }
+  const groupIds = normalizeEcwGroupIds({ ecwGroupIds });
+  if (!groupIds.length) {
+    throw Object.assign(new Error('At least one eCW Group ID is required'), {
+      statusCode: 400,
+      isOperational: true,
+    });
+  }
+  await syncEcwGroups(tenantId, groupIds);
+  return getStatus(tenantId);
 }
 
 async function disconnect(tenantId) {
+  await db.query('DELETE FROM tenant_ecw_groups WHERE tenant_id = $1', [tenantId]);
   await db.query('DELETE FROM tenant_ecw_connections WHERE tenant_id = $1', [tenantId]);
   return { disconnected: true };
 }
@@ -609,55 +759,57 @@ async function updatePollCursor(tenantId, { lastPollAt, error }) {
   );
 }
 
-async function updateBulkExportCursor(tenantId, { lastExportAt, error, clearPollError }) {
+async function updateBulkExportCursor(groupRowId, { lastExportAt, error, clearPollError }) {
+  if (!groupRowId) return;
   if (clearPollError) {
     await db.query(
-      `UPDATE tenant_ecw_connections SET last_poll_error = NULL, updated_at = NOW() WHERE tenant_id = $1`,
-      [tenantId],
+      `UPDATE tenant_ecw_groups SET last_poll_error = NULL, updated_at = NOW() WHERE id = $1`,
+      [groupRowId],
     );
     return;
   }
   if (error) {
     await db.query(
-      `UPDATE tenant_ecw_connections SET last_poll_error = $2, updated_at = NOW() WHERE tenant_id = $1`,
-      [tenantId, String(error).slice(0, 2000)],
+      `UPDATE tenant_ecw_groups SET last_poll_error = $2, updated_at = NOW() WHERE id = $1`,
+      [groupRowId, String(error).slice(0, 2000)],
     );
     return;
   }
   await db.query(
-    `UPDATE tenant_ecw_connections SET
+    `UPDATE tenant_ecw_groups SET
        last_bulk_export_at = $2,
        last_poll_error = NULL,
        bulk_export_status_url = NULL,
        bulk_export_job_started_at = NULL,
        updated_at = NOW()
-     WHERE tenant_id = $1`,
-    [tenantId, lastExportAt || new Date()],
+     WHERE id = $1`,
+    [groupRowId, lastExportAt || new Date()],
   );
 }
 
-async function setBulkExportJob(tenantId, { statusUrl, startedAt }) {
+async function setBulkExportJob(groupRowId, { statusUrl, startedAt }) {
   const url = String(statusUrl || '').trim();
-  if (!url) return;
+  if (!url || !groupRowId) return;
   await db.query(
-    `UPDATE tenant_ecw_connections SET
+    `UPDATE tenant_ecw_groups SET
        bulk_export_status_url = $2,
        bulk_export_job_started_at = COALESCE($3, bulk_export_job_started_at, NOW()),
        last_poll_error = NULL,
        updated_at = NOW()
-     WHERE tenant_id = $1`,
-    [tenantId, url.slice(0, 4000), startedAt || null],
+     WHERE id = $1`,
+    [groupRowId, url.slice(0, 4000), startedAt || null],
   );
 }
 
-async function clearBulkExportJob(tenantId) {
+async function clearBulkExportJob(groupRowId) {
+  if (!groupRowId) return;
   await db.query(
-    `UPDATE tenant_ecw_connections SET
+    `UPDATE tenant_ecw_groups SET
        bulk_export_status_url = NULL,
        bulk_export_job_started_at = NULL,
        updated_at = NOW()
-     WHERE tenant_id = $1`,
-    [tenantId],
+     WHERE id = $1`,
+    [groupRowId],
   );
 }
 
@@ -689,13 +841,25 @@ async function listBulkExportConnections() {
      WHERE c.poll_enabled = true
        AND t.active = true
        AND c.connection_mode = 'bulk'
-       AND c.fhir_base_url IS NOT NULL
-       AND c.ecw_group_id IS NOT NULL`,
+       AND c.fhir_base_url IS NOT NULL`,
   );
+  let rows = result.rows;
   if (!isBackendConfigured()) {
-    return result.rows.filter((row) => row.refresh_token_enc || row.access_token_enc);
+    rows = rows.filter((row) => row.refresh_token_enc || row.access_token_enc);
+  } else {
+    rows = rows.filter((row) => isBulkConnection(row));
   }
-  return result.rows.filter((row) => isConnectionActive(row) && isBulkConnection(row));
+
+  const eligible = [];
+  for (const row of rows) {
+    const groups = await getBulkGroupsForConnection(row);
+    if (!groups.length) continue;
+    row.ecw_groups = groups;
+    if (isConnectionActive(row, { ecwGroups: groups })) {
+      eligible.push(row);
+    }
+  }
+  return eligible;
 }
 
 module.exports = {
@@ -719,6 +883,10 @@ module.exports = {
   updateBulkExportCursor,
   setBulkExportJob,
   clearBulkExportJob,
+  updateEcwGroupIds,
+  listEcwGroups,
+  getBulkGroupsForConnection,
+  normalizeEcwGroupIds,
   listPollableConnections,
   listBulkExportConnections,
   fhirGet,

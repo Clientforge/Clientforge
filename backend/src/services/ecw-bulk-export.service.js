@@ -130,8 +130,26 @@ function isBulkExportInProgressOutcome(data) {
   });
 }
 
-function storedBulkStatusUrl(connection) {
-  return String(connection?.bulk_export_status_url || '').trim() || null;
+function storedBulkStatusUrlForGroup(groupRow) {
+  return String(groupRow?.bulk_export_status_url || '').trim() || null;
+}
+
+function groupRowInProgress(groupRow) {
+  return !!storedBulkStatusUrlForGroup(groupRow);
+}
+
+function sortGroupsForExport(groups) {
+  const list = [...(groups || [])];
+  list.sort((a, b) => {
+    if (groupRowInProgress(a) && !groupRowInProgress(b)) return -1;
+    if (!groupRowInProgress(a) && groupRowInProgress(b)) return 1;
+    const ta = a.last_bulk_export_at ? new Date(a.last_bulk_export_at).getTime() : 0;
+    const tb = b.last_bulk_export_at ? new Date(b.last_bulk_export_at).getTime() : 0;
+    if (!ta && tb) return -1;
+    if (ta && !tb) return 1;
+    return ta - tb;
+  });
+  return list;
 }
 
 function isBulkJobNotFoundError(err) {
@@ -151,9 +169,9 @@ function bulkExportStatusHasErrors(body) {
 /**
  * Kick off Group/$export (async). Returns Content-Location URL for status polling.
  */
-async function kickoffGroupExport(connection) {
+async function kickoffGroupExport(connection, ecwGroupId) {
   const base = (connection.fhir_base_url || '').replace(/\/$/, '');
-  const gid = groupResourceId(connection.ecw_group_id);
+  const gid = groupResourceId(ecwGroupId || connection.ecw_group_id);
   if (!base || !gid) {
     throw Object.assign(new Error('FHIR base URL and eCW Group ID are required for bulk export'), {
       statusCode: 400,
@@ -275,9 +293,9 @@ async function downloadExportOutputs(connection, exportResult) {
   return resources;
 }
 
-function sinceIsoForBulk(connection) {
-  const last = connection.last_bulk_export_at
-    ? new Date(connection.last_bulk_export_at)
+function sinceIsoForBulk(groupRow) {
+  const last = groupRow?.last_bulk_export_at
+    ? new Date(groupRow.last_bulk_export_at)
     : null;
   if (last && !Number.isNaN(last.getTime())) {
     return last.toISOString();
@@ -387,91 +405,94 @@ async function processBulkResources(tenantId, connection, resources, sinceDate) 
   };
 }
 
-async function completeBulkExportRun(tenantId, connection, exportResult, sinceDate) {
+async function completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate) {
   let resources;
   try {
     resources = await downloadExportOutputs(connection, exportResult);
   } catch (err) {
-    await ecwService.updateBulkExportCursor(tenantId, { error: err.message });
+    await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
     throw err;
   }
 
   const summary = await processBulkResources(tenantId, connection, resources, sinceDate);
-  await ecwService.clearBulkExportJob(tenantId);
-  await ecwService.updateBulkExportCursor(tenantId, { lastExportAt: new Date() });
-  return { tenantId, ...summary };
+  await ecwService.clearBulkExportJob(groupRow.id);
+  await ecwService.updateBulkExportCursor(groupRow.id, { lastExportAt: new Date() });
+  return {
+    tenantId,
+    ecwGroupId: groupRow.ecw_group_id,
+    ...summary,
+  };
 }
 
-async function pollAndCompleteBulkExport(tenantId, connection, statusUrl, sinceDate) {
+async function pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, sinceDate) {
   const exportResult = await pollExportJob(connection, statusUrl);
-  return completeBulkExportRun(tenantId, connection, exportResult, sinceDate);
+  return completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate);
 }
 
-async function resumeStoredBulkExport(connection, sinceDate) {
+async function resumeStoredBulkExport(connection, groupRow, sinceDate) {
   const tenantId = connection.tenant_id;
-  const statusUrl = storedBulkStatusUrl(connection);
+  const statusUrl = storedBulkStatusUrlForGroup(groupRow);
   if (!statusUrl) return null;
 
   try {
-    console.log(`[ECW] bulk tenant=${tenantId} resuming export job`);
-    return await pollAndCompleteBulkExport(tenantId, connection, statusUrl, sinceDate);
+    console.log(
+      `[ECW] bulk tenant=${tenantId} group=${groupRow.ecw_group_id} resuming export job`,
+    );
+    return await pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, sinceDate);
   } catch (err) {
     if (isBulkJobNotFoundError(err)) {
-      console.warn(`[ECW] bulk tenant=${tenantId} stored export job not found — clearing`);
-      await ecwService.clearBulkExportJob(tenantId);
+      console.warn(
+        `[ECW] bulk tenant=${tenantId} group=${groupRow.ecw_group_id} stored export job not found — clearing`,
+      );
+      await ecwService.clearBulkExportJob(groupRow.id);
       return null;
     }
     if (isBulkPollInProgressError(err)) {
-      console.log(`[ECW] bulk tenant=${tenantId} export still in progress (will resume next cycle)`);
-      await ecwService.updateBulkExportCursor(tenantId, { clearPollError: true });
-      return { tenantId, skipped: 'bulk_job_in_progress' };
+      console.log(
+        `[ECW] bulk tenant=${tenantId} group=${groupRow.ecw_group_id} export still in progress (will resume next cycle)`,
+      );
+      await ecwService.updateBulkExportCursor(groupRow.id, { clearPollError: true });
+      return { tenantId, ecwGroupId: groupRow.ecw_group_id, skipped: 'bulk_job_in_progress' };
     }
-    await ecwService.updateBulkExportCursor(tenantId, { error: err.message });
+    await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
     throw err;
   }
 }
 
-async function runBulkExportForConnection(connection) {
+async function runBulkExportForOneGroup(connection, groupRow) {
   const tenantId = connection.tenant_id;
-  if (!connection.ecw_checkout_automations) {
-    return { tenantId, skipped: 'ecw_checkout_automations_off' };
-  }
-  if (connection.connection_mode !== 'bulk' || !connection.ecw_group_id) {
-    return { tenantId, skipped: 'not_bulk_connection' };
-  }
-
-  const sinceIso = sinceIsoForBulk(connection);
+  const sinceIso = sinceIsoForBulk(groupRow);
   const sinceDate = sinceIso ? new Date(sinceIso) : null;
 
-  const resumed = await resumeStoredBulkExport(connection, sinceDate);
+  const resumed = await resumeStoredBulkExport(connection, groupRow, sinceDate);
   if (resumed) return resumed;
 
   let kickoff;
   try {
-    kickoff = await kickoffGroupExport(connection);
+    kickoff = await kickoffGroupExport(connection, groupRow.ecw_group_id);
   } catch (err) {
-    await ecwService.updateBulkExportCursor(tenantId, { error: err.message });
+    await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
     throw err;
   }
 
   if (kickoff?.inProgress) {
-    const statusUrl = kickoff.statusUrl || storedBulkStatusUrl(connection);
+    const statusUrl = kickoff.statusUrl || storedBulkStatusUrlForGroup(groupRow);
     if (!statusUrl) {
       console.warn(
-        `[ECW] bulk tenant=${tenantId} eCW reports export in progress but no status URL — waiting`,
+        `[ECW] bulk tenant=${tenantId} group=${groupRow.ecw_group_id} eCW reports export in progress but no status URL — waiting`,
       );
-      await ecwService.updateBulkExportCursor(tenantId, { clearPollError: true });
-      return { tenantId, skipped: 'bulk_duplicate_no_status_url' };
+      await ecwService.updateBulkExportCursor(groupRow.id, { clearPollError: true });
+      return { tenantId, ecwGroupId: groupRow.ecw_group_id, skipped: 'bulk_duplicate_no_status_url' };
     }
-    await ecwService.setBulkExportJob(tenantId, { statusUrl });
+    await ecwService.setBulkExportJob(groupRow.id, { statusUrl });
     try {
-      return await pollAndCompleteBulkExport(tenantId, connection, statusUrl, sinceDate);
+      return await pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, sinceDate);
     } catch (err) {
       if (isBulkPollInProgressError(err)) {
-        await ecwService.updateBulkExportCursor(tenantId, { clearPollError: true });
-        return { tenantId, skipped: 'bulk_job_in_progress' };
+        await ecwService.updateBulkExportCursor(groupRow.id, { clearPollError: true });
+        return { tenantId, ecwGroupId: groupRow.ecw_group_id, skipped: 'bulk_job_in_progress' };
       }
-      await ecwService.updateBulkExportCursor(tenantId, { error: err.message });
+      await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
       throw err;
     }
   }
@@ -482,19 +503,56 @@ async function runBulkExportForConnection(connection) {
       exportResult = kickoff.body;
     } else {
       const statusUrl = typeof kickoff === 'string' ? kickoff : kickoff.statusUrl;
-      await ecwService.setBulkExportJob(tenantId, { statusUrl });
+      await ecwService.setBulkExportJob(groupRow.id, { statusUrl });
       exportResult = await pollExportJob(connection, statusUrl);
     }
   } catch (err) {
     if (isBulkPollInProgressError(err)) {
-      await ecwService.updateBulkExportCursor(tenantId, { clearPollError: true });
-      return { tenantId, skipped: 'bulk_job_in_progress' };
+      await ecwService.updateBulkExportCursor(groupRow.id, { clearPollError: true });
+      return { tenantId, ecwGroupId: groupRow.ecw_group_id, skipped: 'bulk_job_in_progress' };
     }
-    await ecwService.updateBulkExportCursor(tenantId, { error: err.message });
+    await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
     throw err;
   }
 
-  return completeBulkExportRun(tenantId, connection, exportResult, sinceDate);
+  return completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate);
+}
+
+async function runBulkExportForConnection(connection) {
+  const tenantId = connection.tenant_id;
+  if (!connection.ecw_checkout_automations) {
+    return { tenantId, skipped: 'ecw_checkout_automations_off' };
+  }
+  if (connection.connection_mode !== 'bulk') {
+    return { tenantId, skipped: 'not_bulk_connection' };
+  }
+
+  const groups = connection.ecw_groups?.length
+    ? connection.ecw_groups
+    : await ecwService.getBulkGroupsForConnection(connection);
+  if (!groups.length) {
+    return { tenantId, skipped: 'not_bulk_connection' };
+  }
+
+  const ordered = sortGroupsForExport(groups);
+  let lastResult = { tenantId, skipped: 'no_groups' };
+
+  for (const groupRow of ordered) {
+    lastResult = await runBulkExportForOneGroup(connection, groupRow);
+
+    const stopSkips = new Set([
+      'bulk_job_in_progress',
+      'bulk_duplicate_no_status_url',
+    ]);
+    if (lastResult.skipped && stopSkips.has(lastResult.skipped)) {
+      break;
+    }
+    if (lastResult.skipped) {
+      continue;
+    }
+  }
+
+  return lastResult;
 }
 
 function bulkExportIntervalMs() {

@@ -14,11 +14,12 @@ router.get('/status', async (req, res, next) => {
 router.post('/connect', async (req, res, next) => {
   try {
     if (ecwService.authMode() === 'backend') {
-      const { fhirBaseUrl, ecwPatientId, ecwGroupId, connectionMode } = req.body || {};
+      const { fhirBaseUrl, ecwPatientId, ecwGroupId, ecwGroupIds, connectionMode } = req.body || {};
       const status = await ecwService.connectBackend(req.tenantId, {
         fhirBaseUrl,
         ecwPatientId,
         ecwGroupId,
+        ecwGroupIds,
         connectionMode,
       });
       return res.json(status);
@@ -42,7 +43,11 @@ router.post('/disconnect', async (req, res, next) => {
 
 router.put('/', async (req, res, next) => {
   try {
-    const { pollEnabled } = req.body || {};
+    const { pollEnabled, ecwGroupIds } = req.body || {};
+    if (ecwGroupIds !== undefined) {
+      const status = await ecwService.updateEcwGroupIds(req.tenantId, ecwGroupIds);
+      return res.json(status);
+    }
     if (pollEnabled !== undefined) {
       const status = await ecwService.setPollEnabled(req.tenantId, pollEnabled);
       return res.json(status);
