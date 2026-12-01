@@ -404,6 +404,7 @@ export default function G2GOffer() {
   const vinFirstInputRef = useRef(null);
   const [searchParams] = useSearchParams();
   const vinDeepLinkApplied = useRef(false);
+  const ymmDeepLinkApplied = useRef(false);
 
   const [contact, setContact] = useState(() => loadG2gContact());
   const [leadFirstName, setLeadFirstName] = useState(() => loadG2gContact()?.firstName || '');
@@ -823,6 +824,38 @@ export default function G2GOffer() {
     if (vinDeepLinkApplied.current) return undefined;
     vinDeepLinkApplied.current = true;
     startVinPath();
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep link
+  }, [searchParams]);
+
+  useEffect(() => {
+    const rawYear = searchParams.get('year');
+    const rawMake = searchParams.get('make');
+    const rawModel = searchParams.get('model');
+    if (!rawYear?.trim() || !rawMake?.trim() || !rawModel?.trim()) return undefined;
+    if (ymmDeepLinkApplied.current) return undefined;
+    ymmDeepLinkApplied.current = true;
+
+    const yearStr = coerceDecodedYear(rawYear.trim()) || rawYear.trim();
+    if (!yearStr) return undefined;
+
+    const canonicalMake = matchMakeToCatalog(decodeURIComponent(rawMake));
+    const canonicalModel = canonicalMake
+      ? matchModelToCatalog(canonicalMake, decodeURIComponent(rawModel))
+      : null;
+
+    if (!canonicalMake || !canonicalModel) {
+      setEntryMode('manual');
+      setYear(yearStr);
+      setFlowMax(FLOW.year);
+      return undefined;
+    }
+
+    setEntryMode('manual');
+    setYear(yearStr);
+    setMakeSelect(canonicalMake);
+    setModelSelect(canonicalModel);
+    setFlowMax(FLOW.zipTitle);
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep link
   }, [searchParams]);

@@ -3,7 +3,7 @@
 export const HERO = {
   headline: 'Sell your vehicle with a fast, upfront offer',
   subhead:
-    'Share a few details about your car and your area — in minutes you’ll see what it could be worth. Final payout depends on a quick verification when you’re ready to move forward.',
+    'Tell us a little about your vehicle and find out what it’s worth in minutes.',
   primaryCta: 'Get my offer',
   secondaryCta: 'Enter VIN instead',
 };

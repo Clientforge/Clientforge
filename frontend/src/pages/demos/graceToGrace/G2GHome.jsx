@@ -12,6 +12,7 @@ import {
 } from './homeContent';
 import { g2gLinkPath } from './g2gEmbedLink';
 import { useG2gEmbed } from './useG2gEmbed';
+import G2GHeroVehicleForm from './G2GHeroVehicleForm';
 
 function StepIcon({ name }) {
   const common = { width: 40, height: 40, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true };
@@ -116,14 +117,7 @@ export default function G2GHome() {
         <p className="g2g-hero-eyebrow">Cash offers · junk · damaged · daily drivers</p>
         <h1 id="g2g-demo-hero-heading">{HERO.headline}</h1>
         <p className="g2g-hero-lead">{HERO.subhead}</p>
-        <div className="g2g-hero-actions">
-          <Link to={g2gLinkPath('offer', embedSearch)} className="g2g-btn g2g-btn--primary">
-            {HERO.primaryCta}
-          </Link>
-          <Link to={g2gLinkPath('offer', embedSearch, { start: 'vin' })} className="g2g-btn g2g-btn--ghost">
-            {HERO.secondaryCta}
-          </Link>
-        </div>
+        <G2GHeroVehicleForm embedSearch={embedSearch} />
         <ul className="g2g-trust-chips" role="list">
           {TRUST_CHIPS.map((c) => (
             <li key={c.label}>{c.label}</li>
