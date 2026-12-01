@@ -43,6 +43,16 @@ import {
 } from './displayOffer';
 import G2gPhotoUploadPanel from './G2gPhotoUploadPanel';
 import { pickRandomReviewMessage } from './reviewMessages';
+import G2GHeroVehicleForm from './G2GHeroVehicleForm';
+import { useG2gEmbed } from './useG2gEmbed';
+
+function hasYmmSearchParams(searchParams) {
+  return Boolean(
+    searchParams.get('year')?.trim()
+      && searchParams.get('make')?.trim()
+      && searchParams.get('model')?.trim(),
+  );
+}
 
 const FLOW = {
   year: 1,
@@ -403,6 +413,7 @@ export default function G2GOffer() {
   const leadGateRef = useRef(null);
   const vinFirstInputRef = useRef(null);
   const [searchParams] = useSearchParams();
+  const { embedded, embedSearch } = useG2gEmbed();
   const vinDeepLinkApplied = useRef(false);
   const ymmDeepLinkApplied = useRef(false);
 
@@ -1117,16 +1128,31 @@ export default function G2GOffer() {
     pointDisplay: formatPointOffer(result) || undefined,
   });
 
+  const embedVinStart = embedded && searchParams.get('start') === 'vin';
+  const showEmbedHeroPicker = embedded
+    && entryMode === null
+    && !embedVinStart
+    && !hasYmmSearchParams(searchParams);
+
   return (
     <>
-      <h1 className="g2g-page-title">See what your car is worth</h1>
-      <p className="g2g-page-lead">
-        {entryMode === null
+      <h1 className={`g2g-page-title${showEmbedHeroPicker ? ' g2g-visually-hidden' : ''}`}>
+        See what your car is worth
+      </h1>
+      <p className={`g2g-page-lead${showEmbedHeroPicker ? ' g2g-visually-hidden' : ''}`}>
+        {entryMode === null && !showEmbedHeroPicker
           ? 'Start with your VIN or enter year, make, and model yourself — then answer a few quick questions. You’ll get one clear offer amount to help you decide what’s next.'
-          : 'Answer each question as it appears. Your previous answers stay on screen until you see your offer.'}
+          : entryMode === null
+            ? null
+            : 'Answer each question as it appears. Your previous answers stay on screen until you see your offer.'}
       </p>
 
       {entryMode === null ? (
+        showEmbedHeroPicker ? (
+          <div className="g2g-offer-embed-picker">
+            <G2GHeroVehicleForm embedSearch={embedSearch} />
+          </div>
+        ) : embedVinStart ? null : (
         <div className="g2g-entry-choice">
           <button
             type="button"
@@ -1146,6 +1172,7 @@ export default function G2GOffer() {
             Enter VIN
           </button>
         </div>
+        )
       ) : (
       <div className="g2g-flow" aria-live="polite">
         <form className="g2g-form g2g-form--offer g2g-form--flow" onSubmit={handleEstimate}>

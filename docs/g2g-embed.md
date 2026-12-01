@@ -43,7 +43,7 @@ Embed mode avoids `min-height: 100vh` on the page shell and reports **content** 
 | Use | URL |
 |-----|-----|
 | Full home + funnel | `https://www.cash4junkcar.net/?embed=1` |
-| Quote form only | `https://www.cash4junkcar.net/offer?embed=1` |
+| Quote form only | `https://www.cash4junkcar.net/offer?embed=1` (year/make/model hero + VIN option) |
 
 With `embed=1`, or when loaded inside an iframe, site header/nav is hidden. Internal links keep `embed=1` so users stay in the iframe while browsing home → offer → service areas → contact.
 
