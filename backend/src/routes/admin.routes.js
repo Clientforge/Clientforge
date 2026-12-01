@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const adminService = require('../services/admin.service');
+const contactService = require('../services/contact.service');
 const passwordHelpService = require('../services/passwordHelp.service');
 const { getG2gEstimateSnapshots } = require('../services/graceEstimateSnapshot.service');
 
@@ -85,6 +86,29 @@ router.patch('/tenants/:id', async (req, res, next) => {
 router.post('/tenants/:id/send-welcome-email', async (req, res, next) => {
   try {
     const result = await adminService.sendWelcomeEmailToTenant(req.params.id);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+router.post('/tenants/:id/purge-contacts', async (req, res, next) => {
+  try {
+    const { confirm, pauseEcw, dryRun } = req.body || {};
+    if (!confirm && !dryRun) {
+      return res.status(400).json({
+        error: 'Send { "confirm": true } to delete all contacts, or { "dryRun": true } to preview.',
+      });
+    }
+    if (dryRun) {
+      const preview = await contactService.purgeAllContactsForTenant(req.params.id, {
+        dryRun: true,
+        pauseEcw: !!pauseEcw,
+      });
+      return res.json(preview);
+    }
+    const result = await contactService.purgeAllContactsForTenant(req.params.id, {
+      dryRun: false,
+      pauseEcw: pauseEcw !== false,
+    });
     res.json(result);
   } catch (err) { next(err); }
 });

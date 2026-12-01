@@ -733,6 +733,65 @@ const listContactTags = async (tenantId) => {
   return (result.rows || []).map((r) => r.tag).filter((t) => t && String(t).length > 0);
 };
 
+/**
+ * Remove every contact for a tenant. Child rows with ON DELETE CASCADE are removed;
+ * messages and similar rows may be unlinked (SET NULL).
+ */
+const purgeAllContactsForTenant = async (tenantId, { pauseEcw = false, dryRun = false } = {}) => {
+  const tenantRes = await db.query(
+    'SELECT id, name, active, ecw_checkout_automations FROM tenants WHERE id = $1',
+    [tenantId],
+  );
+  const tenant = tenantRes.rows[0];
+  if (!tenant) {
+    throw Object.assign(new Error('Tenant not found'), { statusCode: 404, isOperational: true });
+  }
+
+  const countRes = await db.query(
+    'SELECT COUNT(*)::int AS n FROM contacts WHERE tenant_id = $1',
+    [tenantId],
+  );
+  const contactCount = countRes.rows[0]?.n ?? 0;
+
+  if (dryRun) {
+    return {
+      dryRun: true,
+      tenant,
+      contactCount,
+      pauseEcw,
+    };
+  }
+
+  await db.query('BEGIN');
+  try {
+    if (pauseEcw) {
+      await db.query(
+        `UPDATE tenants SET ecw_checkout_automations = false, updated_at = NOW() WHERE id = $1`,
+        [tenantId],
+      );
+      await db.query(
+        `UPDATE tenant_ecw_connections SET poll_enabled = false, updated_at = NOW() WHERE tenant_id = $1`,
+        [tenantId],
+      );
+    }
+
+    const del = await db.query(
+      'DELETE FROM contacts WHERE tenant_id = $1 RETURNING id',
+      [tenantId],
+    );
+    await db.query('COMMIT');
+    return {
+      dryRun: false,
+      tenant,
+      deletedCount: del.rows.length,
+      pauseEcw,
+    };
+  } catch (err) {
+    await db.query('ROLLBACK');
+    throw err;
+  }
+};
+
 module.exports = {
   normalizeCsvKey,
   pickCsvField,
@@ -749,6 +808,7 @@ module.exports = {
   updateContact,
   deleteContact,
   bulkDeleteContacts,
+  purgeAllContactsForTenant,
   getContactStats,
   listContactTags,
   applyEcwServiceTag,

@@ -109,6 +109,8 @@ const {
   isBulkExportInProgressOutcome,
   extractStatusUrlFromHeaders,
   bulkExportStatusHasErrors,
+  parseNdjsonLine,
+  sortManifestOutputs,
 } = require('../src/services/ecw-bulk-export.service');
 
 check(
@@ -155,6 +157,20 @@ check(
   true,
 );
 check('bulk manifest missing error is not failure', bulkExportStatusHasErrors({ output: [] }), false);
+
+check(
+  'parseNdjsonLine',
+  parseNdjsonLine('{"resourceType":"Patient","id":"p1"}')?.id,
+  'p1',
+);
+check('parseNdjsonLine bad json', parseNdjsonLine('{bad'), null);
+
+const sorted = sortManifestOutputs([
+  { type: 'Encounter', url: 'https://a/enc' },
+  { type: 'Patient', url: 'https://a/pat' },
+  { type: 'Practitioner', url: 'https://a/pr' },
+]);
+check('manifest sort order', sorted.map((o) => o.type).join(','), 'Patient,Practitioner,Encounter');
 
 const {
   mergeEcwServiceTag,

@@ -217,23 +217,11 @@ async function cancelEcwEncounterAppointment(tenantId, encounter) {
 }
 
 /**
- * Set provider tags from Practitioner resources already in a bulk file.
+ * Set provider tags from finished-visit refs (bulk export — streaming path).
  * Uses the latest finished visit already saved for each contact.
  */
-async function applyExportPractitionerTags(tenantId, encounters, practitionersById) {
-  const finished = [];
-  for (const encounter of encounters || []) {
-    if (!isFinishedEncounter(encounter) || !encounter.id) continue;
-    const name = practitionerNameFromMap(practitionersById, encounter);
-    if (!name) continue;
-    const atRaw = encounter.period?.end || encounter.period?.start;
-    const at = atRaw ? new Date(atRaw).getTime() : 0;
-    finished.push({
-      externalId: `ecw:encounter:${encounter.id}`,
-      name,
-      at: Number.isNaN(at) ? 0 : at,
-    });
-  }
+async function applyExportPractitionerTagRefs(tenantId, finishedRefs) {
+  const finished = (finishedRefs || []).filter((row) => row?.externalId && row?.name);
   if (finished.length === 0) return 0;
 
   const rows = await db.query(
@@ -261,9 +249,31 @@ async function applyExportPractitionerTags(tenantId, encounters, practitionersBy
   return latestByContact.size;
 }
 
+/**
+ * Set provider tags from Practitioner resources already in a bulk file.
+ * Uses the latest finished visit already saved for each contact.
+ */
+async function applyExportPractitionerTags(tenantId, encounters, practitionersById) {
+  const finished = [];
+  for (const encounter of encounters || []) {
+    if (!isFinishedEncounter(encounter) || !encounter.id) continue;
+    const name = practitionerNameFromMap(practitionersById, encounter);
+    if (!name) continue;
+    const atRaw = encounter.period?.end || encounter.period?.start;
+    const at = atRaw ? new Date(atRaw).getTime() : 0;
+    finished.push({
+      externalId: `ecw:encounter:${encounter.id}`,
+      name,
+      at: Number.isNaN(at) ? 0 : at,
+    });
+  }
+  return applyExportPractitionerTagRefs(tenantId, finished);
+}
+
 module.exports = {
   processEcwEncounterCheckout,
   processEcwUpcomingEncounter,
   cancelEcwEncounterAppointment,
   applyExportPractitionerTags,
+  applyExportPractitionerTagRefs,
 };

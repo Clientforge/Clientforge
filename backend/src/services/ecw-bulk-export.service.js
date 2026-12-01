@@ -1,9 +1,12 @@
+const { Readable } = require('stream');
+const readline = require('readline');
+
 const ecwService = require('./ecw.service');
 const {
   processEcwEncounterCheckout,
   processEcwUpcomingEncounter,
   cancelEcwEncounterAppointment,
-  applyExportPractitionerTags,
+  applyExportPractitionerTagRefs,
 } = require('./ecw-checkout.service');
 const {
   isFinishedEncounter,
@@ -38,6 +41,70 @@ function parseNdjson(text) {
     }
   }
   return resources;
+}
+
+function parseNdjsonLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+const MANIFEST_TYPE_ORDER = { Patient: 0, Practitioner: 1, Encounter: 2 };
+
+function manifestResourceType(item) {
+  const type = String(item?.type || '').trim();
+  return type || 'Unknown';
+}
+
+/** Patient → Practitioner → Encounter for streaming ingest. */
+function sortManifestOutputs(outputs) {
+  return [...(outputs || [])].sort((a, b) => {
+    const ra = MANIFEST_TYPE_ORDER[manifestResourceType(a)] ?? 9;
+    const rb = MANIFEST_TYPE_ORDER[manifestResourceType(b)] ?? 9;
+    if (ra !== rb) return ra - rb;
+    return String(a?.url || '').localeCompare(String(b?.url || ''));
+  });
+}
+
+function useLegacyBulkDownload() {
+  return String(process.env.ECW_BULK_USE_LEGACY_DOWNLOAD || '').trim().toLowerCase() === 'true';
+}
+
+/**
+ * Read NDJSON from a fetch Response one line at a time (avoids loading full file into RAM).
+ */
+async function streamNdjsonFromResponse(res, onResource) {
+  if (!res?.body) {
+    const text = await res.text();
+    for (const resource of parseNdjson(text)) {
+      await onResource(resource);
+    }
+    return;
+  }
+
+  const nodeStream = Readable.fromWeb(res.body);
+  const rl = readline.createInterface({ input: nodeStream, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      const resource = parseNdjsonLine(line);
+      if (resource) await onResource(resource);
+    }
+  } finally {
+    rl.close();
+    if (typeof nodeStream.destroy === 'function') nodeStream.destroy();
+  }
+}
+
+async function fetchBulkOutputResponse(connection, url) {
+  return ecwService.fhirRequest(connection, url, {
+    method: 'GET',
+    headers: { Accept: 'application/fhir+json, application/ndjson, */*' },
+    returnResponse: true,
+  });
 }
 
 async function sleep(ms) {
@@ -303,118 +370,197 @@ function sinceIsoForBulk(groupRow) {
   return null;
 }
 
-async function processBulkResources(tenantId, connection, resources, sinceDate) {
-  const patientsById = new Map();
-  const practitionersById = new Map();
-  const encounters = [];
+function createBulkRunStats() {
+  return {
+    processed: 0,
+    duplicates: 0,
+    skipped: 0,
+    upcoming: 0,
+    encountersScanned: 0,
+    practitionerTagRefs: [],
+  };
+}
 
-  for (const r of resources) {
-    if (!r?.resourceType) continue;
-    if (r.resourceType === 'Patient' && r.id) {
-      patientsById.set(r.id, r);
-    }
-    if (r.resourceType === 'Practitioner' && r.id) {
-      practitionersById.set(r.id, r);
-    }
-    if (r.resourceType === 'Encounter') {
-      encounters.push(r);
-    }
-  }
-
-  let processed = 0;
-  let duplicates = 0;
-  let skipped = 0;
-  let upcoming = 0;
-
-  async function patientForEncounter(encounter) {
-    const patientId = patientIdFromEncounter(encounter);
-    let patient = patientId ? patientsById.get(patientId) : null;
-    if (!patient && patientId && connection) {
-      try {
-        patient = await ecwService.fetchPatient(connection, patientId);
-      } catch (err) {
-        console.warn(`[ECW] Bulk Patient fetch failed ${patientId}:`, err.message);
-      }
-    }
-    return patient;
-  }
-
-  for (const encounter of encounters) {
-    if (isCancelledEncounter(encounter)) {
-      try {
-        await cancelEcwEncounterAppointment(tenantId, encounter);
-      } catch (err) {
-        console.error(`[ECW] Bulk cancel failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
-      }
-      continue;
-    }
-
-    if (isUpcomingEncounter(encounter)) {
-      try {
-        const patient = await patientForEncounter(encounter);
-        const result = await processEcwUpcomingEncounter(tenantId, encounter, patient);
-        if (result.skipped) skipped += 1;
-        else upcoming += 1;
-      } catch (err) {
-        console.error(`[ECW] Bulk upcoming failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
-        skipped += 1;
-      }
-      continue;
-    }
-
-    if (!isFinishedEncounter(encounter)) {
-      skipped += 1;
-      continue;
-    }
-    if (sinceDate && !encounterRelevantSince(encounter, sinceDate)) {
-      skipped += 1;
-      continue;
-    }
-
+async function resolvePatientForEncounter(encounter, patientsById, connection) {
+  const patientId = patientIdFromEncounter(encounter);
+  let patient = patientId ? patientsById.get(patientId) : null;
+  if (!patient && patientId && connection) {
     try {
-      const patient = await patientForEncounter(encounter);
-      const result = await processEcwEncounterCheckout(tenantId, encounter, patient, {
-        practitionerFromExport: true,
-        practitionerName: practitionerNameFromMap(practitionersById, encounter),
-      });
-      if (result.duplicate) duplicates += 1;
-      else if (result.skipped) skipped += 1;
-      else processed += 1;
+      patient = await ecwService.fetchPatient(connection, patientId);
     } catch (err) {
-      console.error(`[ECW] Bulk checkout failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
-      skipped += 1;
+      console.warn(`[ECW] Bulk Patient fetch failed ${patientId}:`, err.message);
     }
   }
+  return patient;
+}
 
+function recordPractitionerTagRef(encounter, practitionersById, practitionerTagRefs) {
+  if (!isFinishedEncounter(encounter) || !encounter.id) return;
+  const name = practitionerNameFromMap(practitionersById, encounter);
+  if (!name) return;
+  const atRaw = encounter.period?.end || encounter.period?.start;
+  const at = atRaw ? new Date(atRaw).getTime() : 0;
+  practitionerTagRefs.push({
+    externalId: `ecw:encounter:${encounter.id}`,
+    name,
+    at: Number.isNaN(at) ? 0 : at,
+  });
+}
+
+async function processBulkEncounterLine(
+  tenantId,
+  connection,
+  encounter,
+  { patientsById, practitionersById, sinceDate, stats },
+) {
+  stats.encountersScanned += 1;
+  recordPractitionerTagRef(encounter, practitionersById, stats.practitionerTagRefs);
+
+  if (isCancelledEncounter(encounter)) {
+    try {
+      await cancelEcwEncounterAppointment(tenantId, encounter);
+    } catch (err) {
+      console.error(`[ECW] Bulk cancel failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
+    }
+    return;
+  }
+
+  if (isUpcomingEncounter(encounter)) {
+    try {
+      const patient = await resolvePatientForEncounter(encounter, patientsById, connection);
+      const result = await processEcwUpcomingEncounter(tenantId, encounter, patient);
+      if (result.skipped) stats.skipped += 1;
+      else stats.upcoming += 1;
+    } catch (err) {
+      console.error(`[ECW] Bulk upcoming failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
+      stats.skipped += 1;
+    }
+    return;
+  }
+
+  if (!isFinishedEncounter(encounter)) {
+    stats.skipped += 1;
+    return;
+  }
+  if (sinceDate && !encounterRelevantSince(encounter, sinceDate)) {
+    stats.skipped += 1;
+    return;
+  }
+
+  try {
+    const patient = await resolvePatientForEncounter(encounter, patientsById, connection);
+    const result = await processEcwEncounterCheckout(tenantId, encounter, patient, {
+      practitionerFromExport: true,
+      practitionerName: practitionerNameFromMap(practitionersById, encounter),
+    });
+    if (result.duplicate) stats.duplicates += 1;
+    else if (result.skipped) stats.skipped += 1;
+    else stats.processed += 1;
+  } catch (err) {
+    console.error(`[ECW] Bulk checkout failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
+    stats.skipped += 1;
+  }
+}
+
+async function finalizeBulkRunStats(tenantId, stats, patientsById, practitionersById) {
   let practitionersTagged = 0;
   try {
-    practitionersTagged = await applyExportPractitionerTags(tenantId, encounters, practitionersById);
+    practitionersTagged = await applyExportPractitionerTagRefs(tenantId, stats.practitionerTagRefs);
   } catch (err) {
     console.error(`[ECW] Bulk practitioner tags failed tenant=${tenantId}:`, err.message);
   }
 
   return {
-    processed,
-    duplicates,
-    skipped,
-    upcoming,
+    processed: stats.processed,
+    duplicates: stats.duplicates,
+    skipped: stats.skipped,
+    upcoming: stats.upcoming,
     practitionersTagged,
-    scanned: encounters.length,
+    scanned: stats.encountersScanned,
     patients: patientsById.size,
     practitioners: practitionersById.size,
   };
 }
 
+function ingestBulkResource(resource, patientsById, practitionersById) {
+  if (!resource?.resourceType) return 'skip';
+  if (resource.resourceType === 'Patient' && resource.id) {
+    patientsById.set(resource.id, resource);
+    return 'patient';
+  }
+  if (resource.resourceType === 'Practitioner' && resource.id) {
+    practitionersById.set(resource.id, resource);
+    return 'practitioner';
+  }
+  if (resource.resourceType === 'Encounter') return 'encounter';
+  return 'skip';
+}
+
+/** Stream manifest output URLs; avoid loading full NDJSON files into memory. */
+async function streamBulkExportOutputs(connection, exportResult, tenantId, sinceDate) {
+  const outputs = sortManifestOutputs(exportResult?.output);
+  const patientsById = new Map();
+  const practitionersById = new Map();
+  const stats = createBulkRunStats();
+
+  for (const item of outputs) {
+    const url = item?.url;
+    if (!url) continue;
+    const res = await fetchBulkOutputResponse(connection, url);
+    if (!res.ok) {
+      console.warn('[ECW] Bulk download failed:', url, res.status);
+      continue;
+    }
+
+    await streamNdjsonFromResponse(res, async (resource) => {
+      const kind = ingestBulkResource(resource, patientsById, practitionersById);
+      if (kind === 'encounter') {
+        await processBulkEncounterLine(tenantId, connection, resource, {
+          patientsById,
+          practitionersById,
+          sinceDate,
+          stats,
+        });
+      }
+    });
+  }
+
+  return finalizeBulkRunStats(tenantId, stats, patientsById, practitionersById);
+}
+
+async function processBulkResources(tenantId, connection, resources, sinceDate) {
+  const patientsById = new Map();
+  const practitionersById = new Map();
+  const stats = createBulkRunStats();
+
+  for (const r of resources) {
+    const kind = ingestBulkResource(r, patientsById, practitionersById);
+    if (kind === 'encounter') {
+      await processBulkEncounterLine(tenantId, connection, r, {
+        patientsById,
+        practitionersById,
+        sinceDate,
+        stats,
+      });
+    }
+  }
+
+  return finalizeBulkRunStats(tenantId, stats, patientsById, practitionersById);
+}
+
 async function completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate) {
-  let resources;
+  let summary;
   try {
-    resources = await downloadExportOutputs(connection, exportResult);
+    if (useLegacyBulkDownload()) {
+      const resources = await downloadExportOutputs(connection, exportResult);
+      summary = await processBulkResources(tenantId, connection, resources, sinceDate);
+    } else {
+      summary = await streamBulkExportOutputs(connection, exportResult, tenantId, sinceDate);
+    }
   } catch (err) {
     await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
     throw err;
   }
-
-  const summary = await processBulkResources(tenantId, connection, resources, sinceDate);
   await ecwService.clearBulkExportJob(groupRow.id);
   await ecwService.updateBulkExportCursor(groupRow.id, { lastExportAt: new Date() });
   return {
@@ -567,6 +713,10 @@ module.exports = {
   kickoffGroupExport,
   pollExportJob,
   parseNdjson,
+  parseNdjsonLine,
+  sortManifestOutputs,
+  streamNdjsonFromResponse,
+  streamBulkExportOutputs,
   processBulkResources,
   bulkExportIntervalMs,
   groupResourceId,
