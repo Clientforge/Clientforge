@@ -15,6 +15,7 @@ const {
   encounterRelevantSince,
   patientIdFromEncounter,
   practitionerNameFromMap,
+  pickPractitionerName,
 } = require('../adapters/ecw.adapter');
 
 const DEFAULT_BULK_INTERVAL_MS = 30 * 60 * 1000;
@@ -72,6 +73,64 @@ function sortManifestOutputs(outputs) {
 
 function useLegacyBulkDownload() {
   return String(process.env.ECW_BULK_USE_LEGACY_DOWNLOAD || '').trim().toLowerCase() === 'true';
+}
+
+/** Skip Patient NDJSON; fetch Patient per encounter (lower RAM, more FHIR GETs). */
+function bulkOnDemandPatients() {
+  return String(process.env.ECW_BULK_ON_DEMAND_PATIENTS || '').trim().toLowerCase() === 'true';
+}
+
+function bulkPatientCacheSize() {
+  const n = parseInt(process.env.ECW_BULK_PATIENT_CACHE_SIZE, 10);
+  if (Number.isNaN(n) || n < 0) return 512;
+  return n;
+}
+
+/** Fields required for checkout / upcoming normalization. */
+function patientResourceLite(resource) {
+  if (!resource?.id) return null;
+  return {
+    id: resource.id,
+    resourceType: 'Patient',
+    name: resource.name,
+    telecom: resource.telecom,
+  };
+}
+
+class LruPatientCache {
+  constructor(maxSize) {
+    this.maxSize = Math.max(0, maxSize);
+    this.map = new Map();
+    this.fetches = 0;
+  }
+
+  get(id) {
+    if (!id || !this.map.has(id)) return undefined;
+    const val = this.map.get(id);
+    this.map.delete(id);
+    this.map.set(id, val);
+    return val;
+  }
+
+  set(id, patient) {
+    if (!id || !patient || this.maxSize === 0) return;
+    if (this.map.has(id)) this.map.delete(id);
+    this.map.set(id, patient);
+    while (this.map.size > this.maxSize) {
+      const oldest = this.map.keys().next().value;
+      this.map.delete(oldest);
+    }
+  }
+
+  size() {
+    return this.map.size;
+  }
+}
+
+function filterManifestOutputsForBulk(outputs, { skipPatientFiles = false } = {}) {
+  const sorted = sortManifestOutputs(outputs);
+  if (!skipPatientFiles) return sorted;
+  return sorted.filter((item) => manifestResourceType(item) !== 'Patient');
 }
 
 /**
@@ -377,16 +436,30 @@ function createBulkRunStats() {
     skipped: 0,
     upcoming: 0,
     encountersScanned: 0,
+    patientFetches: 0,
     practitionerTagRefs: [],
   };
 }
 
-async function resolvePatientForEncounter(encounter, patientsById, connection) {
+async function resolvePatientForEncounter(
+  encounter,
+  patientsById,
+  connection,
+  { onDemandPatients = false, patientCache = null, stats = null } = {},
+) {
   const patientId = patientIdFromEncounter(encounter);
   let patient = patientId ? patientsById.get(patientId) : null;
+  if (!patient && patientId && patientCache) {
+    patient = patientCache.get(patientId);
+  }
   if (!patient && patientId && connection) {
     try {
-      patient = await ecwService.fetchPatient(connection, patientId);
+      const fetched = await ecwService.fetchPatient(connection, patientId);
+      if (stats) stats.patientFetches += 1;
+      patient = onDemandPatients ? (patientResourceLite(fetched) || fetched) : fetched;
+      if (patient && patientCache) {
+        patientCache.set(patientId, patient);
+      }
     } catch (err) {
       console.warn(`[ECW] Bulk Patient fetch failed ${patientId}:`, err.message);
     }
@@ -411,10 +484,16 @@ async function processBulkEncounterLine(
   tenantId,
   connection,
   encounter,
-  { patientsById, practitionersById, sinceDate, stats },
+  {
+    patientsById,
+    practitionersById,
+    sinceDate,
+    stats,
+    onDemandPatients = false,
+    patientCache = null,
+  },
 ) {
   stats.encountersScanned += 1;
-  recordPractitionerTagRef(encounter, practitionersById, stats.practitionerTagRefs);
 
   if (isCancelledEncounter(encounter)) {
     try {
@@ -427,7 +506,11 @@ async function processBulkEncounterLine(
 
   if (isUpcomingEncounter(encounter)) {
     try {
-      const patient = await resolvePatientForEncounter(encounter, patientsById, connection);
+      const patient = await resolvePatientForEncounter(encounter, patientsById, connection, {
+        onDemandPatients,
+        patientCache,
+        stats,
+      });
       const result = await processEcwUpcomingEncounter(tenantId, encounter, patient);
       if (result.skipped) stats.skipped += 1;
       else stats.upcoming += 1;
@@ -448,14 +531,24 @@ async function processBulkEncounterLine(
   }
 
   try {
-    const patient = await resolvePatientForEncounter(encounter, patientsById, connection);
+    const patient = await resolvePatientForEncounter(encounter, patientsById, connection, {
+      onDemandPatients,
+      patientCache,
+      stats,
+    });
     const result = await processEcwEncounterCheckout(tenantId, encounter, patient, {
       practitionerFromExport: true,
       practitionerName: practitionerNameFromMap(practitionersById, encounter),
     });
-    if (result.duplicate) stats.duplicates += 1;
-    else if (result.skipped) stats.skipped += 1;
-    else stats.processed += 1;
+    if (result.duplicate) {
+      stats.duplicates += 1;
+      recordPractitionerTagRef(encounter, practitionersById, stats.practitionerTagRefs);
+    } else if (result.skipped) {
+      stats.skipped += 1;
+      recordPractitionerTagRef(encounter, practitionersById, stats.practitionerTagRefs);
+    } else {
+      stats.processed += 1;
+    }
   } catch (err) {
     console.error(`[ECW] Bulk checkout failed tenant=${tenantId} encounter=${encounter.id}:`, err.message);
     stats.skipped += 1;
@@ -477,19 +570,30 @@ async function finalizeBulkRunStats(tenantId, stats, patientsById, practitioners
     upcoming: stats.upcoming,
     practitionersTagged,
     scanned: stats.encountersScanned,
+    patientFetches: stats.patientFetches || 0,
     patients: patientsById.size,
     practitioners: practitionersById.size,
   };
 }
 
-function ingestBulkResource(resource, patientsById, practitionersById) {
+function ingestBulkResource(resource, patientsById, practitionersById, ingestOptions = {}) {
+  const { onDemandPatients = false, streamSlimResources = false } = ingestOptions;
   if (!resource?.resourceType) return 'skip';
   if (resource.resourceType === 'Patient' && resource.id) {
-    patientsById.set(resource.id, resource);
+    if (onDemandPatients) return 'skip';
+    patientsById.set(
+      resource.id,
+      streamSlimResources ? (patientResourceLite(resource) || resource) : resource,
+    );
     return 'patient';
   }
   if (resource.resourceType === 'Practitioner' && resource.id) {
-    practitionersById.set(resource.id, resource);
+    if (streamSlimResources) {
+      const name = pickPractitionerName(resource);
+      if (name) practitionersById.set(resource.id, name);
+    } else {
+      practitionersById.set(resource.id, resource);
+    }
     return 'practitioner';
   }
   if (resource.resourceType === 'Encounter') return 'encounter';
@@ -498,7 +602,13 @@ function ingestBulkResource(resource, patientsById, practitionersById) {
 
 /** Stream manifest output URLs; avoid loading full NDJSON files into memory. */
 async function streamBulkExportOutputs(connection, exportResult, tenantId, sinceDate) {
-  const outputs = sortManifestOutputs(exportResult?.output);
+  const onDemandPatients = bulkOnDemandPatients();
+  const streamSlimResources = true;
+  const patientCache = onDemandPatients ? new LruPatientCache(bulkPatientCacheSize()) : null;
+  const outputs = filterManifestOutputsForBulk(exportResult?.output, {
+    skipPatientFiles: onDemandPatients,
+  });
+  const ingestOptions = { onDemandPatients, streamSlimResources };
   const patientsById = new Map();
   const practitionersById = new Map();
   const stats = createBulkRunStats();
@@ -513,19 +623,28 @@ async function streamBulkExportOutputs(connection, exportResult, tenantId, since
     }
 
     await streamNdjsonFromResponse(res, async (resource) => {
-      const kind = ingestBulkResource(resource, patientsById, practitionersById);
+      const kind = ingestBulkResource(resource, patientsById, practitionersById, ingestOptions);
       if (kind === 'encounter') {
         await processBulkEncounterLine(tenantId, connection, resource, {
           patientsById,
           practitionersById,
           sinceDate,
           stats,
+          onDemandPatients,
+          patientCache,
         });
       }
     });
   }
 
-  return finalizeBulkRunStats(tenantId, stats, patientsById, practitionersById);
+  const summary = await finalizeBulkRunStats(tenantId, stats, patientsById, practitionersById);
+  if (onDemandPatients) {
+    console.log(
+      `[ECW] bulk tenant=${tenantId} onDemandPatients=true patientFetches=${summary.patientFetches}`
+      + ` cacheSize=${patientCache?.size() ?? 0}`,
+    );
+  }
+  return summary;
 }
 
 async function processBulkResources(tenantId, connection, resources, sinceDate) {
@@ -715,6 +834,10 @@ module.exports = {
   parseNdjson,
   parseNdjsonLine,
   sortManifestOutputs,
+  filterManifestOutputsForBulk,
+  bulkOnDemandPatients,
+  patientResourceLite,
+  ingestBulkResource,
   streamNdjsonFromResponse,
   streamBulkExportOutputs,
   processBulkResources,

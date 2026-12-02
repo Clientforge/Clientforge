@@ -12,8 +12,10 @@ async function runExportCycle() {
     try {
       const summary = await runBulkExportForConnection(connection);
       if (summary.processed > 0 || summary.upcoming > 0 || summary.practitionersTagged > 0) {
+        const fetchNote = summary.patientFetches > 0 ? ` patientFetches=${summary.patientFetches}` : '';
         console.log(
-          `[ECW] bulk tenant=${summary.tenantId} processed=${summary.processed} dup=${summary.duplicates} upcoming=${summary.upcoming || 0} practitioners=${summary.practitionersTagged || 0}`,
+          `[ECW] bulk tenant=${summary.tenantId} processed=${summary.processed} dup=${summary.duplicates}`
+          + ` upcoming=${summary.upcoming || 0} practitioners=${summary.practitionersTagged || 0}${fetchNote}`,
         );
       } else if (summary.skipped === 'bulk_job_in_progress') {
         console.log(`[ECW] bulk tenant=${summary.tenantId} waiting on in-progress export`);

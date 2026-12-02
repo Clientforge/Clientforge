@@ -140,6 +140,10 @@ function practitionerNameFromMap(practitionersById, encounter) {
 }
 
 function pickPractitionerName(practitioner) {
+  if (typeof practitioner === 'string') {
+    const text = practitioner.trim();
+    return text || null;
+  }
   const name = Array.isArray(practitioner?.name) ? practitioner.name[0] : null;
   if (!name) return null;
   if (name.text) {

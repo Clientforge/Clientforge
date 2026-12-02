@@ -54,6 +54,7 @@ check(
   pickPractitionerName({ name: [{ given: ['Jane'], family: 'Doe' }] }),
   'Jane Doe',
 );
+check('practitioner name from string map value', pickPractitionerName('Jane Doe'), 'Jane Doe');
 
 const since = new Date('2026-10-22T12:00:00.000Z');
 check(
@@ -105,12 +106,24 @@ check(
   null,
 );
 
+const slimPractitionersById = new Map([['pract-1', 'Jane Doe']]);
+check(
+  'practitioner name from slim string map',
+  practitionerNameFromMap(slimPractitionersById, {
+    participant: [{ individual: { reference: 'Practitioner/pract-1' } }],
+  }),
+  'Jane Doe',
+);
+
 const {
   isBulkExportInProgressOutcome,
   extractStatusUrlFromHeaders,
   bulkExportStatusHasErrors,
   parseNdjsonLine,
   sortManifestOutputs,
+  filterManifestOutputsForBulk,
+  ingestBulkResource,
+  patientResourceLite,
 } = require('../src/services/ecw-bulk-export.service');
 
 check(
@@ -171,6 +184,48 @@ const sorted = sortManifestOutputs([
   { type: 'Practitioner', url: 'https://a/pr' },
 ]);
 check('manifest sort order', sorted.map((o) => o.type).join(','), 'Patient,Practitioner,Encounter');
+
+const filtered = filterManifestOutputsForBulk(sorted, { skipPatientFiles: true });
+check(
+  'manifest filter drops Patient when on-demand',
+  filtered.map((o) => o.type).join(','),
+  'Practitioner,Encounter',
+);
+
+const patients = new Map();
+const practitioners = new Map();
+check(
+  'on-demand ingest skips Patient row',
+  ingestBulkResource(
+    { resourceType: 'Patient', id: 'p1', name: [{ family: 'Test' }] },
+    patients,
+    practitioners,
+    { onDemandPatients: true, streamSlimResources: true },
+  ),
+  'skip',
+);
+check('on-demand ingest patient map empty', patients.size, 0);
+check(
+  'slim ingest stores practitioner name string',
+  ingestBulkResource(
+    { resourceType: 'Practitioner', id: 'pr1', name: [{ text: 'Dr Smith' }] },
+    patients,
+    practitioners,
+    { streamSlimResources: true },
+  ),
+  'practitioner',
+);
+check('slim practitioner map value', practitioners.get('pr1'), 'Dr Smith');
+
+const lite = patientResourceLite({
+  id: 'p99',
+  resourceType: 'Patient',
+  name: [{ given: ['A'], family: 'B' }],
+  telecom: [{ system: 'phone', value: '+15551234567' }],
+  extension: [{ url: 'http://heavy' }],
+});
+check('patient lite drops extensions', lite?.id, 'p99');
+check('patient lite keeps telecom', Array.isArray(lite?.telecom), true);
 
 const {
   mergeEcwServiceTag,
