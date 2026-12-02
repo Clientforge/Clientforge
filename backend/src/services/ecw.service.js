@@ -473,7 +473,31 @@ async function saveTokens(
   );
 }
 
-async function getValidAccessToken(connection) {
+function tokenExpiresAtFromData(tokenData) {
+  const expiresIn = Number(tokenData.expires_in) || 3600;
+  return new Date(Date.now() + expiresIn * 1000);
+}
+
+/** Keep in-memory connection rows in sync after DB token writes (bulk workers hold one object for hours). */
+function syncConnectionTokens(connection, tokenData) {
+  if (!connection || !tokenData?.access_token) return;
+  connection.access_token_enc = encrypt(tokenData.access_token);
+  if (tokenData.refresh_token) {
+    connection.refresh_token_enc = encrypt(tokenData.refresh_token);
+  }
+  if (tokenData.scope) {
+    connection.scope = tokenData.scope;
+  }
+  connection.token_expires_at = tokenExpiresAtFromData(tokenData);
+}
+
+function invalidateConnectionAccessToken(connection) {
+  if (!connection) return;
+  connection.access_token_enc = null;
+  connection.token_expires_at = new Date(0);
+}
+
+async function getValidAccessToken(connection, { forceRefresh = false } = {}) {
   if (!connection) {
     throw Object.assign(new Error('eClinicalWorks not connected for tenant'), { statusCode: 400 });
   }
@@ -482,7 +506,11 @@ async function getValidAccessToken(connection) {
   let accessToken = connection.access_token_enc ? decrypt(connection.access_token_enc) : null;
   const refreshToken = connection.refresh_token_enc ? decrypt(connection.refresh_token_enc) : null;
   const expiresAt = connection.token_expires_at ? new Date(connection.token_expires_at) : null;
-  const needsRefresh = !accessToken || (expiresAt && expiresAt.getTime() < Date.now() + 60_000);
+  const needsRefresh =
+    forceRefresh
+    || !accessToken
+    || !expiresAt
+    || expiresAt.getTime() < Date.now() + 60_000;
 
   if (needsRefresh) {
     if (useBackend) {
@@ -499,6 +527,7 @@ async function getValidAccessToken(connection) {
         ecwGroupId: connection.ecw_group_id,
         connectionMode: connection.connection_mode,
       });
+      syncConnectionTokens(connection, refreshed);
       accessToken = refreshed.access_token;
     } else if (refreshToken) {
       const refreshed = await refreshAccessToken(refreshToken);
@@ -506,6 +535,7 @@ async function getValidAccessToken(connection) {
         fhirBaseUrl: connection.fhir_base_url,
         ecwPatientId: connection.ecw_patient_id,
       });
+      syncConnectionTokens(connection, refreshed);
       accessToken = refreshed.access_token;
     } else {
       throw Object.assign(new Error('eCW access token expired and no refresh token'), { statusCode: 401 });
@@ -523,21 +553,30 @@ async function fhirRequest(connection, pathAndQuery, options = {}) {
     returnResponse = false,
   } = options;
 
-  const accessToken = await getValidAccessToken(connection);
   const base = (connection.fhir_base_url || defaultFhirBaseUrl() || '').replace(/\/$/, '');
   if (!base && !pathAndQuery.startsWith('http')) {
     throw Object.assign(new Error('FHIR base URL not configured for tenant'), { statusCode: 400 });
   }
   const url = pathAndQuery.startsWith('http') ? pathAndQuery : `${base}/${pathAndQuery.replace(/^\//, '')}`;
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: 'application/fhir+json',
-      ...extraHeaders,
-    },
-    body,
-  });
+
+  const doFetch = async (forceRefresh) => {
+    const accessToken = await getValidAccessToken(connection, { forceRefresh });
+    return fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/fhir+json',
+        ...extraHeaders,
+      },
+      body,
+    });
+  };
+
+  let res = await doFetch(false);
+  if (res.status === 401) {
+    invalidateConnectionAccessToken(connection);
+    res = await doFetch(true);
+  }
 
   if (returnResponse) return res;
 
