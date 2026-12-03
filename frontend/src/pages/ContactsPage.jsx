@@ -51,6 +51,7 @@ export default function ContactsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState('');
+  const [providerFilter, setProviderFilter] = useState('');
   const [lastVisitFilter, setLastVisitFilter] = useState('');
   const [visitFromDate, setVisitFromDate] = useState('');
   const [visitToDate, setVisitToDate] = useState('');
@@ -68,6 +69,7 @@ export default function ContactsPage() {
     const params = new URLSearchParams({ page, limit: 25 });
     if (search) params.set('search', search);
     if (tagFilter) params.set('tag', tagFilter);
+    if (visitSchedule && providerFilter) params.set('provider', providerFilter);
     if (lastVisitFilter) params.set('lastVisit', lastVisitFilter);
     if (lastVisitFilter && lastVisitFilter !== 'none') {
       params.set('sortBy', 'last_visit_at');
@@ -128,12 +130,23 @@ export default function ContactsPage() {
 
   const handleFilterChange = (field, value) => {
     if (field === 'tag') setTagFilter(value);
+    if (field === 'provider') setProviderFilter(value);
     if (field === 'lastVisit') setLastVisitFilter(value);
   };
+
+  const providerOptions = visitSchedule
+    ? [...new Set(
+      tagOptions
+        .filter((t) => String(t).startsWith('provider:'))
+        .map((t) => String(t).slice('provider:'.length).trim())
+        .filter(Boolean),
+    )].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    : [];
 
   const clearFilters = () => {
     setSearch('');
     setTagFilter('');
+    setProviderFilter('');
     setLastVisitFilter('');
     setVisitFromDate('');
     setVisitToDate('');
@@ -152,7 +165,7 @@ export default function ContactsPage() {
       .finally(() => setLoading(false));
   };
 
-  const hasActiveFilters = search || tagFilter || lastVisitFilter || visitFromDate || visitToDate;
+  const hasActiveFilters = search || tagFilter || providerFilter || lastVisitFilter || visitFromDate || visitToDate;
 
   const formatDate = (d) =>
     d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
@@ -290,6 +303,21 @@ export default function ContactsPage() {
               <option key={opt.value || 'any'} value={opt.value}>{opt.label}</option>
             ))}
           </select>
+          {visitSchedule && (
+            <select
+              className="filter-select"
+              value={providerFilter}
+              onChange={(e) => {
+                handleFilterChange('provider', e.target.value);
+              }}
+              aria-label="Filter by provider"
+            >
+              <option value="">All providers</option>
+              {providerOptions.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          )}
           {visitSchedule && (
             <>
               <input

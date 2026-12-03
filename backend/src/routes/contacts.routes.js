@@ -13,12 +13,13 @@ function isShopmonkeyCustomerCsv(buffer) {
 
 router.get('/', async (req, res, next) => {
   try {
-    const { page, limit, search, tag, lastVisit, sortBy, visitFrom, visitTo } = req.query;
+    const { page, limit, search, tag, provider, lastVisit, sortBy, visitFrom, visitTo } = req.query;
     const result = await contactService.listContacts(req.tenantId, {
       page: parseInt(page) || 1,
       limit: parseInt(limit) || 25,
       search,
       tag,
+      provider,
       lastVisit,
       sortBy,
       visitFrom,
@@ -44,10 +45,11 @@ router.get('/stats', async (req, res, next) => {
 
 router.get('/export', async (req, res, next) => {
   try {
-    const { search, tag, lastVisit, sortBy, visitFrom, visitTo } = req.query;
+    const { search, tag, provider, lastVisit, sortBy, visitFrom, visitTo } = req.query;
     const { csv, total } = await contactService.exportContactsCsv(req.tenantId, {
       search,
       tag,
+      provider,
       lastVisit,
       sortBy,
       visitFrom,

@@ -2,7 +2,11 @@ const db = require('../db/connection');
 const { normalizePhone } = require('./lead.service');
 const { parse } = require('csv-parse/sync');
 const { appendLastVisitCondition } = require('../utils/lastVisitFilter');
-const { mergeEcwEncounterTags, mergeEcwServiceTag } = require('../utils/ecwServiceTags');
+const {
+  mergeEcwEncounterTags,
+  mergeEcwServiceTag,
+  ecwPractitionerTag,
+} = require('../utils/ecwServiceTags');
 const { splitPatientName } = require('./visitListCsv.parse');
 const { isBayAreaHeartTenant } = require('./appointment-workflow.service');
 
@@ -364,6 +368,7 @@ function formatDateForCsv(value) {
 async function buildContactListFilters(tenantId, {
   search,
   tag,
+  provider,
   lastVisit,
   sortBy,
   visitFrom,
@@ -383,6 +388,17 @@ async function buildContactListFilters(tenantId, {
     conditions.push(`tags @> $${idx}::jsonb`);
     params.push(JSON.stringify([tag]));
     idx += 1;
+  }
+
+  if (provider) {
+    if (await tenantShowsVisitSchedule(tenantId)) {
+      const providerTag = ecwPractitionerTag(provider);
+      if (providerTag) {
+        conditions.push(`tags @> $${idx}::jsonb`);
+        params.push(JSON.stringify([providerTag]));
+        idx += 1;
+      }
+    }
   }
 
   appendLastVisitCondition(conditions, lastVisit);
@@ -432,6 +448,7 @@ const listContacts = async (tenantId, {
   limit = 25,
   search,
   tag,
+  provider,
   lastVisit,
   sortBy,
   visitFrom,
@@ -441,6 +458,7 @@ const listContacts = async (tenantId, {
   const { where, params, orderBy, nextParamIndex: idx } = await buildContactListFilters(tenantId, {
     search,
     tag,
+    provider,
     lastVisit,
     sortBy,
     visitFrom,
