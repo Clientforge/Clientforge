@@ -12,7 +12,7 @@ const {
   isFinishedEncounter,
   isCancelledEncounter,
   isUpcomingEncounter,
-  encounterRelevantSince,
+  shouldProcessBulkEncounter,
   patientIdFromEncounter,
   practitionerNameFromMap,
   pickPractitionerName,
@@ -84,6 +84,30 @@ function bulkPatientCacheSize() {
   const n = parseInt(process.env.ECW_BULK_PATIENT_CACHE_SIZE, 10);
   if (Number.isNaN(n) || n < 0) return 512;
   return n;
+}
+
+function bulkLookbackDays() {
+  const n = parseInt(process.env.ECW_BULK_LOOKBACK_DAYS, 10);
+  if (Number.isNaN(n) || n < 1) return 14;
+  return n;
+}
+
+function bulkOverlapMs() {
+  const hours = parseInt(process.env.ECW_BULK_OVERLAP_HOURS, 10);
+  if (!Number.isNaN(hours) && hours > 0) return hours * 60 * 60 * 1000;
+  const ms = parseInt(process.env.ECW_BULK_OVERLAP_MS, 10);
+  if (!Number.isNaN(ms) && ms > 0) return ms;
+  return 24 * 60 * 60 * 1000;
+}
+
+function bulkExportSinceEnabled() {
+  const raw = String(process.env.ECW_BULK_EXPORT_SINCE || 'true').trim().toLowerCase();
+  return raw !== 'false' && raw !== '0';
+}
+
+function bulkSelectivePatients() {
+  const raw = String(process.env.ECW_BULK_SELECTIVE_PATIENTS || 'true').trim().toLowerCase();
+  return raw !== 'false' && raw !== '0';
 }
 
 /** Fields required for checkout / upcoming normalization. */
@@ -295,7 +319,7 @@ function bulkExportStatusHasErrors(body) {
 /**
  * Kick off Group/$export (async). Returns Content-Location URL for status polling.
  */
-async function kickoffGroupExport(connection, ecwGroupId) {
+async function kickoffGroupExport(connection, ecwGroupId, { exportSinceIso } = {}) {
   const base = (connection.fhir_base_url || '').replace(/\/$/, '');
   const gid = groupResourceId(ecwGroupId || connection.ecw_group_id);
   if (!base || !gid) {
@@ -304,8 +328,11 @@ async function kickoffGroupExport(connection, ecwGroupId) {
     });
   }
 
-  // No _since: planned visits booked earlier would be left out of an incremental file.
   const params = new URLSearchParams({ _type: 'Patient,Encounter,Practitioner' });
+  const since = String(exportSinceIso || '').trim();
+  if (since) {
+    params.set('_since', since);
+  }
 
   const path = `Group/${encodeURIComponent(gid)}/$export?${params.toString()}`;
   const res = await ecwService.fhirRequest(connection, path, {
@@ -419,14 +446,60 @@ async function downloadExportOutputs(connection, exportResult) {
   return resources;
 }
 
-function sinceIsoForBulk(groupRow) {
-  const last = groupRow?.last_bulk_export_at
-    ? new Date(groupRow.last_bulk_export_at)
-    : null;
-  if (last && !Number.isNaN(last.getTime())) {
-    return last.toISOString();
+/**
+ * Ingest window: initial = last N days by encounter visit time; incremental = last success − overlap.
+ * Export _since (when enabled) uses the same anchor (FHIR resource lastUpdated — ingest is authoritative).
+ */
+function resolveBulkIngestContext(groupRow, now = new Date()) {
+  const lookbackDays = bulkLookbackDays();
+  const overlapMs = bulkOverlapMs();
+  const last = groupRow?.last_bulk_export_at ? new Date(groupRow.last_bulk_export_at) : null;
+  const hasLast = last && !Number.isNaN(last.getTime());
+
+  if (hasLast) {
+    const incrementalSince = new Date(last.getTime() - overlapMs);
+    const exportSinceIso = bulkExportSinceEnabled() ? incrementalSince.toISOString() : null;
+    return {
+      mode: 'incremental',
+      lookbackStart: incrementalSince,
+      lookbackEnd: now,
+      incrementalSince,
+      exportSinceIso,
+      lookbackDays,
+    };
   }
-  return null;
+
+  const lookbackStart = new Date(now.getTime() - lookbackDays * 24 * 60 * 60 * 1000);
+  const exportSinceIso = bulkExportSinceEnabled() ? lookbackStart.toISOString() : null;
+  return {
+    mode: 'initial',
+    lookbackStart,
+    lookbackEnd: now,
+    incrementalSince: lookbackStart,
+    exportSinceIso,
+    lookbackDays,
+  };
+}
+
+async function collectNeededPatientIdsFromOutputs(connection, outputs, bulkContext) {
+  const needed = new Set();
+  const encounterFiles = outputs.filter((item) => manifestResourceType(item) === 'Encounter');
+  for (const item of encounterFiles) {
+    const url = item?.url;
+    if (!url) continue;
+    const res = await fetchBulkOutputResponse(connection, url);
+    if (!res.ok) {
+      console.warn('[ECW] Bulk encounter scan failed:', url, res.status);
+      continue;
+    }
+    await streamNdjsonFromResponse(res, async (resource) => {
+      if (resource?.resourceType !== 'Encounter') return;
+      if (!shouldProcessBulkEncounter(resource, bulkContext)) return;
+      const pid = patientIdFromEncounter(resource);
+      if (pid) needed.add(pid);
+    });
+  }
+  return needed;
 }
 
 function createBulkRunStats() {
@@ -487,13 +560,18 @@ async function processBulkEncounterLine(
   {
     patientsById,
     practitionersById,
-    sinceDate,
+    bulkContext,
     stats,
     onDemandPatients = false,
     patientCache = null,
   },
 ) {
   stats.encountersScanned += 1;
+
+  if (!shouldProcessBulkEncounter(encounter, bulkContext)) {
+    stats.skipped += 1;
+    return;
+  }
 
   if (isCancelledEncounter(encounter)) {
     try {
@@ -522,10 +600,6 @@ async function processBulkEncounterLine(
   }
 
   if (!isFinishedEncounter(encounter)) {
-    stats.skipped += 1;
-    return;
-  }
-  if (sinceDate && !encounterRelevantSince(encounter, sinceDate)) {
     stats.skipped += 1;
     return;
   }
@@ -577,10 +651,15 @@ async function finalizeBulkRunStats(tenantId, stats, patientsById, practitioners
 }
 
 function ingestBulkResource(resource, patientsById, practitionersById, ingestOptions = {}) {
-  const { onDemandPatients = false, streamSlimResources = false } = ingestOptions;
+  const {
+    onDemandPatients = false,
+    streamSlimResources = false,
+    neededPatientIds = null,
+  } = ingestOptions;
   if (!resource?.resourceType) return 'skip';
   if (resource.resourceType === 'Patient' && resource.id) {
     if (onDemandPatients) return 'skip';
+    if (neededPatientIds && !neededPatientIds.has(resource.id)) return 'skip';
     patientsById.set(
       resource.id,
       streamSlimResources ? (patientResourceLite(resource) || resource) : resource,
@@ -601,14 +680,22 @@ function ingestBulkResource(resource, patientsById, practitionersById, ingestOpt
 }
 
 /** Stream manifest output URLs; avoid loading full NDJSON files into memory. */
-async function streamBulkExportOutputs(connection, exportResult, tenantId, sinceDate) {
+async function streamBulkExportOutputs(connection, exportResult, tenantId, bulkContext) {
   const onDemandPatients = bulkOnDemandPatients();
   const streamSlimResources = true;
   const patientCache = onDemandPatients ? new LruPatientCache(bulkPatientCacheSize()) : null;
   const outputs = filterManifestOutputsForBulk(exportResult?.output, {
     skipPatientFiles: onDemandPatients,
   });
-  const ingestOptions = { onDemandPatients, streamSlimResources };
+  let neededPatientIds = null;
+  if (!onDemandPatients && bulkSelectivePatients() && outputs.length) {
+    neededPatientIds = await collectNeededPatientIdsFromOutputs(connection, outputs, bulkContext);
+    console.log(
+      `[ECW] bulk tenant=${tenantId} selectivePatients=true needed=${neededPatientIds.size}`
+      + ` mode=${bulkContext?.mode} lookbackDays=${bulkContext?.lookbackDays ?? 'n/a'}`,
+    );
+  }
+  const ingestOptions = { onDemandPatients, streamSlimResources, neededPatientIds };
   const patientsById = new Map();
   const practitionersById = new Map();
   const stats = createBulkRunStats();
@@ -628,7 +715,7 @@ async function streamBulkExportOutputs(connection, exportResult, tenantId, since
         await processBulkEncounterLine(tenantId, connection, resource, {
           patientsById,
           practitionersById,
-          sinceDate,
+          bulkContext,
           stats,
           onDemandPatients,
           patientCache,
@@ -647,7 +734,7 @@ async function streamBulkExportOutputs(connection, exportResult, tenantId, since
   return summary;
 }
 
-async function processBulkResources(tenantId, connection, resources, sinceDate) {
+async function processBulkResources(tenantId, connection, resources, bulkContext) {
   const patientsById = new Map();
   const practitionersById = new Map();
   const stats = createBulkRunStats();
@@ -658,7 +745,7 @@ async function processBulkResources(tenantId, connection, resources, sinceDate) 
       await processBulkEncounterLine(tenantId, connection, r, {
         patientsById,
         practitionersById,
-        sinceDate,
+        bulkContext,
         stats,
       });
     }
@@ -667,14 +754,14 @@ async function processBulkResources(tenantId, connection, resources, sinceDate) 
   return finalizeBulkRunStats(tenantId, stats, patientsById, practitionersById);
 }
 
-async function completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate) {
+async function completeBulkExportRun(tenantId, connection, groupRow, exportResult, bulkContext) {
   let summary;
   try {
     if (useLegacyBulkDownload()) {
       const resources = await downloadExportOutputs(connection, exportResult);
-      summary = await processBulkResources(tenantId, connection, resources, sinceDate);
+      summary = await processBulkResources(tenantId, connection, resources, bulkContext);
     } else {
-      summary = await streamBulkExportOutputs(connection, exportResult, tenantId, sinceDate);
+      summary = await streamBulkExportOutputs(connection, exportResult, tenantId, bulkContext);
     }
   } catch (err) {
     await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
@@ -689,12 +776,12 @@ async function completeBulkExportRun(tenantId, connection, groupRow, exportResul
   };
 }
 
-async function pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, sinceDate) {
+async function pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, bulkContext) {
   const exportResult = await pollExportJob(connection, statusUrl);
-  return completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate);
+  return completeBulkExportRun(tenantId, connection, groupRow, exportResult, bulkContext);
 }
 
-async function resumeStoredBulkExport(connection, groupRow, sinceDate) {
+async function resumeStoredBulkExport(connection, groupRow, bulkContext) {
   const tenantId = connection.tenant_id;
   const statusUrl = storedBulkStatusUrlForGroup(groupRow);
   if (!statusUrl) return null;
@@ -703,7 +790,7 @@ async function resumeStoredBulkExport(connection, groupRow, sinceDate) {
     console.log(
       `[ECW] bulk tenant=${tenantId} group=${groupRow.ecw_group_id} resuming export job`,
     );
-    return await pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, sinceDate);
+    return await pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, bulkContext);
   } catch (err) {
     if (isBulkJobNotFoundError(err)) {
       console.warn(
@@ -726,15 +813,20 @@ async function resumeStoredBulkExport(connection, groupRow, sinceDate) {
 
 async function runBulkExportForOneGroup(connection, groupRow) {
   const tenantId = connection.tenant_id;
-  const sinceIso = sinceIsoForBulk(groupRow);
-  const sinceDate = sinceIso ? new Date(sinceIso) : null;
+  const bulkContext = resolveBulkIngestContext(groupRow);
+  console.log(
+    `[ECW] bulk tenant=${connection.tenant_id} group=${groupRow.ecw_group_id}`
+    + ` syncMode=${bulkContext.mode} exportSince=${bulkContext.exportSinceIso || 'none'}`,
+  );
 
-  const resumed = await resumeStoredBulkExport(connection, groupRow, sinceDate);
+  const resumed = await resumeStoredBulkExport(connection, groupRow, bulkContext);
   if (resumed) return resumed;
 
   let kickoff;
   try {
-    kickoff = await kickoffGroupExport(connection, groupRow.ecw_group_id);
+    kickoff = await kickoffGroupExport(connection, groupRow.ecw_group_id, {
+      exportSinceIso: bulkContext.exportSinceIso,
+    });
   } catch (err) {
     await ecwService.updateBulkExportCursor(groupRow.id, { error: err.message });
     throw err;
@@ -751,7 +843,7 @@ async function runBulkExportForOneGroup(connection, groupRow) {
     }
     await ecwService.setBulkExportJob(groupRow.id, { statusUrl });
     try {
-      return await pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, sinceDate);
+      return await pollAndCompleteBulkExport(tenantId, connection, groupRow, statusUrl, bulkContext);
     } catch (err) {
       if (isBulkPollInProgressError(err)) {
         await ecwService.updateBulkExportCursor(groupRow.id, { clearPollError: true });
@@ -780,7 +872,7 @@ async function runBulkExportForOneGroup(connection, groupRow) {
     throw err;
   }
 
-  return completeBulkExportRun(tenantId, connection, groupRow, exportResult, sinceDate);
+  return completeBulkExportRun(tenantId, connection, groupRow, exportResult, bulkContext);
 }
 
 async function runBulkExportForConnection(connection) {
@@ -842,6 +934,9 @@ module.exports = {
   streamBulkExportOutputs,
   processBulkResources,
   bulkExportIntervalMs,
+  resolveBulkIngestContext,
+  bulkLookbackDays,
+
   groupResourceId,
   summarizeBulkKickoffBody,
   truncateText,

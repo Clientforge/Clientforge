@@ -89,6 +89,57 @@ function encounterRelevantSince(encounter, sinceDate) {
   return false;
 }
 
+/** Visit/checkout time for bulk filtering — encounter period, not Patient meta. */
+function encounterVisitInstant(encounter) {
+  const end = encounter?.period?.end;
+  if (end) {
+    const d = new Date(end);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const start = encounter?.period?.start;
+  if (start) {
+    const d = new Date(start);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return null;
+}
+
+function visitInBulkContext(visitAt, context, now = new Date()) {
+  if (!visitAt || !context) return false;
+  if (context.mode === 'initial') {
+    const start = context.lookbackStart;
+    const end = context.lookbackEnd || now;
+    if (start && visitAt < start) return false;
+    if (end && visitAt > end) return false;
+    return true;
+  }
+  const since = context.incrementalSince;
+  if (!since || Number.isNaN(since.getTime())) return false;
+  return visitAt >= since;
+}
+
+/**
+ * Bulk ingest gate: finished visits in lookback/incremental window; all future planned/upcoming.
+ */
+function shouldProcessBulkEncounter(encounter, context, now = new Date()) {
+  if (!encounter || encounter.resourceType !== 'Encounter') return false;
+  if (!context) return true;
+
+  if (isUpcomingEncounter(encounter, now)) return true;
+
+  if (isCancelledEncounter(encounter)) {
+    const visitAt = encounterVisitInstant(encounter);
+    if (!visitAt) return false;
+    return visitInBulkContext(visitAt, context, now);
+  }
+
+  if (!isFinishedEncounter(encounter)) return false;
+
+  const visitAt = encounterVisitInstant(encounter);
+  if (!visitAt) return false;
+  return visitInBulkContext(visitAt, context, now);
+}
+
 function patientIdFromEncounter(encounter) {
   const ref = encounter?.subject?.reference || '';
   const m = ref.match(/Patient\/(.+)/i);
@@ -239,6 +290,9 @@ module.exports = {
   isCancelledEncounter,
   isUpcomingEncounter,
   encounterRelevantSince,
+  encounterVisitInstant,
+  visitInBulkContext,
+  shouldProcessBulkEncounter,
   patientIdFromEncounter,
   practitionerIdFromEncounter,
   practitionerNameFromMap,

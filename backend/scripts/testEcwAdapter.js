@@ -6,6 +6,8 @@ const {
   isUpcomingEncounter,
   isCancelledEncounter,
   encounterRelevantSince,
+  shouldProcessBulkEncounter,
+  encounterVisitInstant,
   patientIdFromEncounter,
   practitionerIdFromEncounter,
   practitionerNameFromMap,
@@ -114,6 +116,51 @@ check(
   }),
   'Jane Doe',
 );
+
+
+const { resolveBulkIngestContext, bulkLookbackDays } = require('../src/services/ecw-bulk-export.service');
+
+const now = new Date('2026-12-03T18:00:00.000Z');
+const lookbackMs = bulkLookbackDays() * 24 * 60 * 60 * 1000;
+const ctxInitial = resolveBulkIngestContext({ last_bulk_export_at: null }, now);
+check('bulk initial mode', ctxInitial.mode, 'initial');
+check('bulk initial has exportSince', !!ctxInitial.exportSinceIso, true);
+
+const finishedOld = {
+  resourceType: 'Encounter',
+  status: 'finished',
+  period: { end: new Date(now.getTime() - lookbackMs - 86400000).toISOString() },
+};
+const finishedRecent = {
+  resourceType: 'Encounter',
+  status: 'finished',
+  period: { end: new Date(now.getTime() - 2 * 86400000).toISOString() },
+};
+check(
+  'bulk skips finished visit before lookback',
+  shouldProcessBulkEncounter(finishedOld, ctxInitial, now),
+  false,
+);
+check(
+  'bulk keeps finished visit in lookback',
+  shouldProcessBulkEncounter(finishedRecent, ctxInitial, now),
+  true,
+);
+
+const plannedStartFar = new Date(now.getTime() + 7 * 86400000).toISOString();
+const plannedFuture = {
+  resourceType: 'Encounter',
+  status: 'planned',
+  period: { start: plannedStartFar },
+};
+check(
+  'bulk keeps future planned visit',
+  shouldProcessBulkEncounter(plannedFuture, ctxInitial, now),
+  true,
+);
+
+const ctxInc = resolveBulkIngestContext({ last_bulk_export_at: now.toISOString() }, now);
+check('bulk incremental mode', ctxInc.mode, 'incremental');
 
 const {
   isBulkExportInProgressOutcome,
