@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Metro Automotive Services — Share your auto repair experience in Jonesboro, GA.">
+  <title>How was your service? — Metro Automotive Services</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #eef1f5;
+      --paper: #ffffff;
+      --ink: #0f1724;
+      --muted: #5a6475;
+      --accent: #1a56a8;
+      --accent-dark: #0d2847;
+      --steel: #94a3b8;
+      --gold: #ffd700;
+      --gold-light: #fff4a8;
+      --gold-mid: #ffd700;
+      --gold-dark: #b8860b;
+      --line: #d8dee8;
+      --radius: 16px;
+      --shadow: 0 20px 48px rgba(15, 23, 36, 0.08);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Barlow', system-ui, sans-serif;
+      font-size: 17px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--bg);
+      min-height: 100vh;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(26, 86, 168, 0.14), transparent 55%),
+        radial-gradient(ellipse 60% 40% at 100% 100%, rgba(13, 40, 71, 0.08), transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 0 22px; position: relative; z-index: 1; }
+    header {
+      text-align: center;
+      padding: 40px 22px 36px;
+      border-bottom: 1px solid var(--line);
+    }
+    .logo {
+      display: block;
+      max-width: min(320px, 88vw);
+      height: auto;
+      margin: 0 auto 16px;
+    }
+    .brand-name {
+      font-family: 'Barlow Condensed', system-ui, sans-serif;
+      font-size: clamp(1.65rem, 5vw, 2.15rem);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--accent-dark);
+      margin-bottom: 6px;
+      line-height: 1.1;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    h1 {
+      font-family: 'Barlow Condensed', system-ui, sans-serif;
+      font-weight: 700;
+      font-size: clamp(1.85rem, 5vw, 2.55rem);
+      line-height: 1.1;
+      margin-bottom: 10px;
+      color: var(--ink);
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 1.05rem;
+      max-width: 540px;
+      margin: 0 auto 8px;
+    }
+    .tagline {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(26, 86, 168, 0.1);
+      color: var(--accent-dark);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .star-hint {
+      font-size: 0.95rem;
+      color: var(--muted);
+      margin-top: 28px;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .star-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: clamp(6px, 2vw, 16px);
+      margin: 12px 0 28px;
+      padding: 8px 0 20px;
+    }
+    .star-row a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      font-size: clamp(3.25rem, 14vw, 6.5rem);
+      line-height: 1;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      background: linear-gradient(180deg, var(--gold-light) 0%, var(--gold-mid) 35%, #e6b800 70%, var(--gold-dark) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 2px 6px rgba(184, 134, 11, 0.45));
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .star-row a:hover,
+    .star-row a:focus {
+      transform: scale(1.12);
+      filter: drop-shadow(0 4px 12px rgba(255, 215, 0, 0.55));
+      outline: none;
+    }
+    .star-row a:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 4px;
+      border-radius: 8px;
+    }
+    .cta-block {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 26px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-ghost {
+      background: var(--paper);
+      color: var(--ink);
+      border: 1.5px solid var(--line);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      color: #fff;
+      border: none;
+      box-shadow: 0 8px 24px rgba(13, 40, 71, 0.25);
+    }
+    section { padding: 40px 0; }
+    section h2 {
+      font-family: 'Barlow Condensed', system-ui, sans-serif;
+      font-size: 1.55rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+    .locations { max-width: 420px; margin: 0 auto; }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow);
+    }
+    .card h3 {
+      font-family: 'Barlow Condensed', system-ui, sans-serif;
+      font-size: 1.2rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      color: var(--accent-dark);
+    }
+    .card p { color: var(--muted); font-size: 0.92rem; margin-bottom: 0.5rem; }
+    .card a { color: var(--accent-dark); font-weight: 600; text-decoration: none; }
+    .card a:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      padding: 28px 22px 40px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      border-top: 1px solid var(--line);
+      position: relative;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <img
+      class="logo"
+      src="https://static.wixstatic.com/media/846ed7_bd6874db49ab43d69cd7795d297dd36f~mv2.jpg/v1/fill/w_864,h_227,al_c,q_80,usm_0.66_1.00_0.01/846ed7_bd6874db49ab43d69cd7795d297dd36f~mv2.jpg"
+      width="320"
+      height="84"
+      alt="Metro Automotive Services, LLC"
+    />
+    <p class="brand-name">Metro Automotive Services, LLC</p>
+    <p class="badge">Auto Repair · Paint &amp; Collision</p>
+    <h1>How was your service?</h1>
+    <p class="sub">Your feedback helps us keep quality high and service affordable. Tap a star — it only takes a moment.</p>
+    <p class="tagline">Diagnostics · Brakes · Maintenance · Collision</p>
+
+    <p class="star-hint" id="star-label">Rate your visit</p>
+    <div class="star-row" role="group" aria-labelledby="star-label">
+      <a href="/metro-review/feedback?stars=1" aria-label="1 out of 5 stars">★</a>
+      <a href="/metro-review/feedback?stars=2" aria-label="2 out of 5 stars">★</a>
+      <a href="/metro-review/feedback?stars=3" aria-label="3 out of 5 stars">★</a>
+      <a href="/metro-review/thanks?stars=4" aria-label="4 out of 5 stars">★</a>
+      <a href="/metro-review/thanks?stars=5" aria-label="5 out of 5 stars">★</a>
+    </div>
+
+    <div class="cta-block">
+      <a class="btn btn-primary" href="tel:+17704725454">Call (770) 472-5454</a>
+      <a class="btn btn-ghost" href="https://www.metroauto8280.com/" target="_blank" rel="noopener noreferrer">Visit website</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section>
+      <h2>Our shop</h2>
+      <div class="locations">
+        <div class="card">
+          <h3>Jonesboro</h3>
+          <p>8280 Tara Blvd, Ste. A<br>Jonesboro, GA 30236</p>
+          <p>Automotive: <a href="tel:+17704725454">(770) 472-5454</a></p>
+          <p>Paint &amp; collision: <a href="tel:+16782160542">(678) 216-0542</a></p>
+          <p style="margin-top: 10px;">
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=8280%20Tara%20Blvd%20Ste%20A%20Jonesboro%20GA%2030236" target="_blank" rel="noopener noreferrer">Get directions →</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    © <span id="y"></span> Metro Automotive Services, LLC
+    <script>document.getElementById('y').textContent = new Date().getFullYear();</script>
+  </footer>
+
+</body>
+</html>

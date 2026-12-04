@@ -371,6 +371,15 @@ app.get('/atlas-review/feedback', (req, res) => {
 app.get('/atlas-review/thanks', (req, res) => {
   res.sendFile(path.join(LANDING_DIR, 'atlas-financial-review-thanks.html'));
 });
+app.get('/metro-review', (req, res) => {
+  res.sendFile(path.join(LANDING_DIR, 'metro-automotive-review.html'));
+});
+app.get('/metro-review/feedback', (req, res) => {
+  res.sendFile(path.join(LANDING_DIR, 'metro-automotive-review-feedback.html'));
+});
+app.get('/metro-review/thanks', (req, res) => {
+  res.sendFile(path.join(LANDING_DIR, 'metro-automotive-review-thanks.html'));
+});
 app.get('/cherished-onboarding', (req, res) => {
   res.sendFile(path.join(LANDING_DIR, 'cherished-aesthetics-onboarding.html'));
 });
@@ -560,6 +569,9 @@ app.get(/^\/(?!api).*/, (req, res, next) => {
     return next();
   }
   if (req.path === '/atlas-review' || req.path.startsWith('/atlas-review/')) {
+    return next();
+  }
+  if (req.path === '/metro-review' || req.path.startsWith('/metro-review/')) {
     return next();
   }
   if (req.path === '/cherished-onboarding' || req.path.startsWith('/cherished-onboarding/')) {
