@@ -365,6 +365,16 @@ function formatDateForCsv(value) {
   return s.length >= 10 ? s.slice(0, 10) : s;
 }
 
+/** Single `provider` query param or repeated `provider=` — deduped display names. */
+function normalizeProviderFilters(provider) {
+  if (provider == null || provider === '') return [];
+  const raw = Array.isArray(provider) ? provider : [provider];
+  const names = raw
+    .map((p) => String(p ?? '').trim())
+    .filter(Boolean);
+  return [...new Set(names)];
+}
+
 async function buildContactListFilters(tenantId, {
   search,
   tag,
@@ -390,14 +400,18 @@ async function buildContactListFilters(tenantId, {
     idx += 1;
   }
 
-  if (provider) {
-    if (await tenantShowsVisitSchedule(tenantId)) {
-      const providerTag = ecwPractitionerTag(provider);
-      if (providerTag) {
-        conditions.push(`tags @> $${idx}::jsonb`);
-        params.push(JSON.stringify([providerTag]));
-        idx += 1;
-      }
+  const providerNames = normalizeProviderFilters(provider);
+  if (providerNames.length > 0 && (await tenantShowsVisitSchedule(tenantId))) {
+    const orParts = [];
+    for (const name of providerNames) {
+      const providerTag = ecwPractitionerTag(name);
+      if (!providerTag) continue;
+      orParts.push(`tags @> $${idx}::jsonb`);
+      params.push(JSON.stringify([providerTag]));
+      idx += 1;
+    }
+    if (orParts.length > 0) {
+      conditions.push(`(${orParts.join(' OR ')})`);
     }
   }
 

@@ -51,7 +51,7 @@ export default function ContactsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState('');
-  const [providerFilter, setProviderFilter] = useState('');
+  const [providerFilters, setProviderFilters] = useState([]);
   const [lastVisitFilter, setLastVisitFilter] = useState('');
   const [visitFromDate, setVisitFromDate] = useState('');
   const [visitToDate, setVisitToDate] = useState('');
@@ -69,7 +69,9 @@ export default function ContactsPage() {
     const params = new URLSearchParams({ page, limit: 25 });
     if (search) params.set('search', search);
     if (tagFilter) params.set('tag', tagFilter);
-    if (visitSchedule && providerFilter) params.set('provider', providerFilter);
+    if (visitSchedule) {
+      providerFilters.forEach((name) => params.append('provider', name));
+    }
     if (lastVisitFilter) params.set('lastVisit', lastVisitFilter);
     if (lastVisitFilter && lastVisitFilter !== 'none') {
       params.set('sortBy', 'last_visit_at');
@@ -130,9 +132,17 @@ export default function ContactsPage() {
 
   const handleFilterChange = (field, value) => {
     if (field === 'tag') setTagFilter(value);
-    if (field === 'provider') setProviderFilter(value);
     if (field === 'lastVisit') setLastVisitFilter(value);
   };
+
+  const toggleProviderFilter = (name) => {
+    setProviderFilters((prev) => {
+      if (prev.includes(name)) return prev.filter((p) => p !== name);
+      return [...prev, name].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    });
+  };
+
+  const clearProviderFilters = () => setProviderFilters([]);
 
   const providerOptions = visitSchedule
     ? [...new Set(
@@ -146,7 +156,7 @@ export default function ContactsPage() {
   const clearFilters = () => {
     setSearch('');
     setTagFilter('');
-    setProviderFilter('');
+    setProviderFilters([]);
     setLastVisitFilter('');
     setVisitFromDate('');
     setVisitToDate('');
@@ -165,7 +175,13 @@ export default function ContactsPage() {
       .finally(() => setLoading(false));
   };
 
-  const hasActiveFilters = search || tagFilter || providerFilter || lastVisitFilter || visitFromDate || visitToDate;
+  const hasActiveFilters = search || tagFilter || providerFilters.length > 0 || lastVisitFilter || visitFromDate || visitToDate;
+
+  const providerFilterLabel = (() => {
+    if (providerFilters.length === 0) return 'All providers';
+    if (providerFilters.length === 1) return providerFilters[0];
+    return `${providerFilters.length} providers`;
+  })();
 
   const formatDate = (d) =>
     d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
@@ -303,20 +319,41 @@ export default function ContactsPage() {
               <option key={opt.value || 'any'} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          {visitSchedule && (
-            <select
-              className="filter-select"
-              value={providerFilter}
-              onChange={(e) => {
-                handleFilterChange('provider', e.target.value);
-              }}
-              aria-label="Filter by provider"
-            >
-              <option value="">All providers</option>
-              {providerOptions.map((name) => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </select>
+          {visitSchedule && providerOptions.length > 0 && (
+            <details className="provider-filter-dropdown">
+              <summary className="filter-select provider-filter-trigger" aria-label="Filter by provider">
+                {providerFilterLabel}
+              </summary>
+              <div className="provider-filter-panel" role="group" aria-label="Providers">
+                {providerFilters.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost provider-filter-clear"
+                    onClick={clearProviderFilters}
+                  >
+                    Clear providers
+                  </button>
+                )}
+                <div className="provider-filter-options">
+                  {providerOptions.map((name) => {
+                    const selected = providerFilters.includes(name);
+                    return (
+                      <label
+                        key={name}
+                        className={`campaign-tag-option ${selected ? 'selected' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() => toggleProviderFilter(name)}
+                        />
+                        {name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </details>
           )}
           {visitSchedule && (
             <>
