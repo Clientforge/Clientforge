@@ -69,7 +69,7 @@ function WizardProgress({ stepIndex, totalSteps, stepTitle }) {
   const pct = totalSteps > 0 ? Math.round((current / totalSteps) * 100) : 0;
   const valueText = `Step ${current} of ${totalSteps} — ${stepTitle}`;
   return (
-    <div className="g2g-wizard-progress" role="group" aria-labelledby="g2g-wizard-progress-label">
+    <div className="g2g-wizard-progress g2g-wizard-progress--sticky" role="group" aria-labelledby="g2g-wizard-progress-label">
       <p id="g2g-wizard-progress-label" className="g2g-wizard-progress__text">
         Step {current} of {totalSteps}
         <span className="g2g-wizard-progress__name">{stepTitle}</span>
@@ -130,7 +130,7 @@ function StartDriveRow({ value, onChange, groupId, locked, lockHint }) {
         Start &amp; drive
       </span>
       <div
-        className="g2g-segment g2g-segment--wide g2g-segment--triple"
+        className="g2g-segment g2g-segment--wide g2g-segment--triple g2g-segment--stack"
         role="group"
         aria-labelledby={`${groupId}-label`}
       >
@@ -1424,6 +1424,12 @@ export default function G2GOffer() {
                 groupId="g2g-key"
                 hint="Yes = key is available. No = no key."
               />
+            </>
+          ) : null}
+
+          {currentWizardStepId === WIZARD_STEP_IDS.startDrive ? (
+            <>
+              <div className="g2g-flow-block-title">Start &amp; drive</div>
               <StartDriveRow
                 value={startDrive}
                 onChange={setStartDrive}

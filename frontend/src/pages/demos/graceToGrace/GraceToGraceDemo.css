@@ -947,6 +947,15 @@ a.g2g-logo:focus-visible {
   margin-bottom: 0.75rem;
 }
 
+.g2g-wizard-progress--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding: 0.35rem 0 0.5rem;
+  margin-bottom: 0.5rem;
+  background: linear-gradient(180deg, var(--g2g-bg) 70%, transparent 100%);
+}
+
 .g2g-wizard-progress__text {
   display: flex;
   flex-wrap: wrap;
@@ -1013,18 +1022,27 @@ a.g2g-logo:focus-visible {
   margin-top: 0.35rem;
 }
 
-.g2g-wizard-nav__back {
-  flex: 0 0 auto;
-  min-width: 5.5rem;
-}
-
+.g2g-wizard-nav__back,
 .g2g-wizard-nav__next {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 @media (max-width: 719px) {
   .g2g-flow--wizard {
-    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .g2g-wizard-progress--sticky {
+    top: 3.15rem;
+    z-index: 39;
+    padding-bottom: 0.4rem;
+  }
+
+  .g2g-wizard-step .g2g-field-hint {
+    font-size: 0.76rem;
+    line-height: 1.35;
+    margin-top: 0.15rem;
   }
 
   .g2g-wizard-nav {
@@ -1034,16 +1052,22 @@ a.g2g-logo:focus-visible {
     bottom: 0;
     z-index: 48;
     margin: 0;
-    padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    padding: 0.5rem 0.85rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
     background: linear-gradient(180deg, transparent 0%, rgba(247, 240, 232, 0.97) 30%);
     border-top: 1px solid var(--g2g-border);
     backdrop-filter: blur(8px);
+  }
+
+  .g2g-wizard-nav .g2g-btn {
+    padding: 0.65rem 0.85rem;
+    font-size: 0.88rem;
   }
 
   .g2g-wizard-step .g2g-damage-row,
   .g2g-wizard-step .g2g-toggle-row {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.45rem;
   }
 
   .g2g-wizard-step .g2g-damage-row .g2g-segment,
@@ -1051,7 +1075,7 @@ a.g2g-logo:focus-visible {
   .g2g-wizard-step .g2g-damage-row .g2g-segment--wide {
     width: 100%;
     max-width: 100%;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
   }
 
   .g2g-wizard-step .g2g-segment--triple:not(.g2g-segment--stack) {
@@ -1059,12 +1083,24 @@ a.g2g-logo:focus-visible {
     width: 100%;
   }
 
-  .g2g-wizard-step .g2g-segment button {
-    min-height: 2.75rem;
+  .g2g-wizard-step .g2g-segment--triple button,
+  .g2g-wizard-step .g2g-segment--stack button {
+    flex: 0 0 auto;
+    min-height: 2.5rem;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.8rem;
+    line-height: 1.28;
   }
 
-  .g2g-wizard-step .g2g-segment--stack button {
-    min-height: 2.85rem;
+  .g2g-wizard-step .g2g-segment:not(.g2g-segment--triple):not(.g2g-segment--stack) button {
+    min-height: 2.5rem;
+    flex: 1 1 50%;
+  }
+
+  .g2g-wizard-step .g2g-damage-row .g2g-segment--wide:not(.g2g-segment--triple) button {
+    min-height: 2.65rem;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.78rem;
   }
 }
 

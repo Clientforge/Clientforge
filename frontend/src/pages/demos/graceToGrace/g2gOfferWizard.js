@@ -5,6 +5,7 @@ export const WIZARD_STEP_IDS = {
   vehicle: 'vehicle',
   location: 'location',
   runs: 'runs',
+  startDrive: 'startDrive',
   tires: 'tires',
   parts: 'parts',
   bodyA: 'bodyA',
@@ -28,6 +29,7 @@ export function buildWizardStepOrder({ skipVehicleStep }) {
   const condition = [
     WIZARD_STEP_IDS.location,
     WIZARD_STEP_IDS.runs,
+    WIZARD_STEP_IDS.startDrive,
     WIZARD_STEP_IDS.tires,
     WIZARD_STEP_IDS.parts,
     WIZARD_STEP_IDS.bodyA,
@@ -41,6 +43,7 @@ export const WIZARD_STEP_LABELS = {
   [WIZARD_STEP_IDS.vehicle]: 'Your vehicle',
   [WIZARD_STEP_IDS.location]: 'Location & mileage',
   [WIZARD_STEP_IDS.runs]: 'Battery & keys',
+  [WIZARD_STEP_IDS.startDrive]: 'Start & drive',
   [WIZARD_STEP_IDS.tires]: 'Tires & exterior',
   [WIZARD_STEP_IDS.parts]: 'Glass, cat & interior',
   [WIZARD_STEP_IDS.bodyA]: 'Body damage (1 of 2)',
@@ -102,6 +105,9 @@ export function validateWizardStep(stepId, state) {
     case WIZARD_STEP_IDS.runs:
       if (battery == null) return 'Answer whether the battery is installed and working.';
       if (key == null) return 'Answer whether you have the key.';
+      return null;
+
+    case WIZARD_STEP_IDS.startDrive:
       if (startDrive == null) return 'Choose whether the vehicle starts and drives.';
       return null;
 
