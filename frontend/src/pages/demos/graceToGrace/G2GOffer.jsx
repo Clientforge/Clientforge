@@ -45,6 +45,13 @@ import G2gPhotoUploadPanel from './G2gPhotoUploadPanel';
 import { pickRandomReviewMessage } from './reviewMessages';
 import G2GHeroVehicleForm from './G2GHeroVehicleForm';
 import { useG2gEmbed } from './useG2gEmbed';
+import {
+  WIZARD_STEP_IDS,
+  WIZARD_STEP_LABELS,
+  buildWizardStepOrder,
+  validateWizardStep,
+  isModelComplete,
+} from './g2gOfferWizard';
 
 function hasYmmSearchParams(searchParams) {
   return Boolean(
@@ -54,34 +61,36 @@ function hasYmmSearchParams(searchParams) {
   );
 }
 
-const FLOW = {
-  year: 1,
-  make: 2,
-  model: 3,
-  vin: 4,
-  zipTitle: 5,
-  mileage: 6,
-  battery: 7,
-  key: 8,
-  startDrive: 9,
-  tiresCondition: 10,
-  exterior: 11,
-  exteriorComplete: 12,
-  glass: 13,
-  catalytic: 14,
-  interior: 15,
-  body: 16,
-};
+const BODY_PANEL_KEYS_A = ['front', 'rear', 'left', 'right'];
+const BODY_PANEL_KEYS_B = ['engine', 'flood', 'fire'];
 
-function FlowBlock({ children, step, flowMax, className = '' }) {
-  const isPast = step < flowMax;
-  const isCurrent = step === flowMax;
+function WizardProgress({ stepIndex, totalSteps, stepTitle }) {
+  const current = stepIndex + 1;
+  const pct = totalSteps > 0 ? Math.round((current / totalSteps) * 100) : 0;
+  const valueText = `Step ${current} of ${totalSteps} — ${stepTitle}`;
   return (
-    <div
-      className={`g2g-flow-block ${isPast ? 'g2g-flow-block--past' : ''} ${isCurrent ? 'g2g-flow-block--current' : ''} ${className}`.trim()}
-      data-flow-step={step}
-      aria-current={isCurrent ? 'step' : undefined}
-    >
+    <div className="g2g-wizard-progress" role="group" aria-labelledby="g2g-wizard-progress-label">
+      <p id="g2g-wizard-progress-label" className="g2g-wizard-progress__text">
+        Step {current} of {totalSteps}
+        <span className="g2g-wizard-progress__name">{stepTitle}</span>
+      </p>
+      <div
+        className="g2g-wizard-progress__track"
+        role="progressbar"
+        aria-valuemin={1}
+        aria-valuemax={totalSteps}
+        aria-valuenow={current}
+        aria-valuetext={valueText}
+      >
+        <div className="g2g-wizard-progress__fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function WizardStepCard({ children, stepRef }) {
+  return (
+    <div ref={stepRef} className="g2g-wizard-step g2g-flow-block g2g-flow-block--current">
       {children}
     </div>
   );
@@ -260,18 +269,6 @@ const initialBody = () => ({
   airbag: 'none',
 });
 
-function isModelComplete(makeSelect, makeOther, modelSelect, modelOther) {
-  if (!makeSelect) return false;
-  if (makeSelect === OTHER_VALUE) {
-    return Boolean(makeOther.trim() && modelOther.trim());
-  }
-  if (!modelSelect) return false;
-  if (modelSelect === OTHER_VALUE) {
-    return Boolean(modelOther.trim());
-  }
-  return true;
-}
-
 function legacyTireFieldsFromCondition(tireCondition) {
   if (tireCondition === TIRE_CONDITION.all_ok) {
     return { tiresInflated: 'yes', tiresAttached: 'yes' };
@@ -283,94 +280,6 @@ function legacyTireFieldsFromCondition(tireCondition) {
     return { tiresInflated: 'yes', tiresAttached: 'no' };
   }
   return { tiresInflated: null, tiresAttached: null };
-}
-
-function computeUnlockedStep({
-  entryMode,
-  year,
-  makeSelect,
-  makeOther,
-  modelSelect,
-  modelOther,
-  vinStepAcknowledged,
-  zip,
-  mileageOdometer,
-  tireCondition,
-  battery,
-  key,
-  startDrive,
-  exterior,
-  exteriorComplete,
-  glass,
-  catalytic,
-  interiorQuality,
-}) {
-  if (entryMode == null) {
-    return 0;
-  }
-  if (entryMode === 'vin') {
-    const ymmOk =
-      String(year || '').trim()
-      && isModelComplete(makeSelect, makeOther, modelSelect, modelOther);
-    if (!vinStepAcknowledged || !ymmOk) {
-      return FLOW.vin;
-    }
-    let m = FLOW.zipTitle;
-    if (String(zip || '').replace(/\D/g, '').length < 5) return m;
-    m = FLOW.mileage;
-    if (parseMileageInput(mileageOdometer) == null) return m;
-    m = FLOW.battery;
-    if (battery == null) return m;
-    m = FLOW.key;
-    if (key == null) return m;
-    m = FLOW.startDrive;
-    if (startDrive == null) return m;
-    m = FLOW.tiresCondition;
-    if (tireCondition == null) return m;
-    m = FLOW.exterior;
-    if (exterior == null) return m;
-    m = FLOW.exteriorComplete;
-    if (exteriorComplete == null) return m;
-    m = FLOW.glass;
-    if (glass == null) return m;
-    m = FLOW.catalytic;
-    if (catalytic == null) return m;
-    m = FLOW.interior;
-    if (interiorQuality == null) return m;
-    m = FLOW.body;
-    return m;
-  }
-
-  let m = FLOW.year;
-  if (!String(year || '').trim()) return m;
-  m = FLOW.make;
-  if (!makeSelect) return m;
-  m = FLOW.model;
-  if (!isModelComplete(makeSelect, makeOther, modelSelect, modelOther)) return m;
-  m = FLOW.zipTitle;
-  if (String(zip || '').replace(/\D/g, '').length < 5) return m;
-  m = FLOW.mileage;
-  if (parseMileageInput(mileageOdometer) == null) return m;
-  m = FLOW.battery;
-  if (battery == null) return m;
-  m = FLOW.key;
-  if (key == null) return m;
-  m = FLOW.startDrive;
-  if (startDrive == null) return m;
-  m = FLOW.tiresCondition;
-  if (tireCondition == null) return m;
-  m = FLOW.exterior;
-  if (exterior == null) return m;
-  m = FLOW.exteriorComplete;
-  if (exteriorComplete == null) return m;
-  m = FLOW.glass;
-  if (glass == null) return m;
-  m = FLOW.catalytic;
-  if (catalytic == null) return m;
-  m = FLOW.interior;
-  if (interiorQuality == null) return m;
-  m = FLOW.body;
-  return m;
 }
 
 function buildSellConditionSummary({
@@ -409,7 +318,7 @@ function buildSellConditionSummary({
 }
 
 export default function G2GOffer() {
-  const flowEndRef = useRef(null);
+  const wizardStepRef = useRef(null);
   const leadGateRef = useRef(null);
   const vinFirstInputRef = useRef(null);
   const [searchParams] = useSearchParams();
@@ -719,28 +628,36 @@ export default function G2GOffer() {
     }
   };
 
-  const unlocked = useMemo(
-    () =>
-      computeUnlockedStep({
-        entryMode,
-        year,
-        makeSelect,
-        makeOther,
-        modelSelect,
-        modelOther,
-        vinStepAcknowledged,
-        zip,
-        mileageOdometer,
-        tireCondition,
-        battery,
-        key,
-        startDrive,
-        exterior,
-        exteriorComplete,
-        glass: bodyDamage.glass,
-        catalytic,
-        interiorQuality,
-      }),
+  const [skipVehicleStep, setSkipVehicleStep] = useState(false);
+  const [wizardStepIndex, setWizardStepIndex] = useState(0);
+  const [wizardStepError, setWizardStepError] = useState('');
+
+  const stepOrder = useMemo(
+    () => buildWizardStepOrder({ skipVehicleStep }),
+    [skipVehicleStep],
+  );
+
+  const wizardValidationState = useMemo(
+    () => ({
+      entryMode,
+      year,
+      makeSelect,
+      makeOther,
+      modelSelect,
+      modelOther,
+      vinStepAcknowledged,
+      zip,
+      mileageOdometer,
+      battery,
+      key,
+      startDrive,
+      tireCondition,
+      exterior,
+      exteriorComplete,
+      catalytic,
+      interiorQuality,
+      bodyDamage,
+    }),
     [
       entryMode,
       year,
@@ -757,23 +674,21 @@ export default function G2GOffer() {
       tireCondition,
       exterior,
       exteriorComplete,
-      bodyDamage.glass,
       catalytic,
       interiorQuality,
+      bodyDamage,
     ],
   );
 
-  const [flowMax, setFlowMax] = useState(0);
+  const currentWizardStepId = stepOrder[wizardStepIndex] ?? stepOrder[0];
+  const wizardTotalSteps = stepOrder.length;
+  const isLastWizardStep = wizardStepIndex >= wizardTotalSteps - 1;
 
-  useEffect(() => {
-    setFlowMax((f) => Math.max(f, unlocked));
-  }, [unlocked]);
-
-  useEffect(() => {
-    if (flowEndRef.current) {
-      flowEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [flowMax]);
+  const scrollWizardStepIntoView = () => {
+    requestAnimationFrame(() => {
+      wizardStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const ymmComplete = isModelComplete(makeSelect, makeOther, modelSelect, modelOther);
   const vinDecodedMatchesInput =
@@ -791,10 +706,8 @@ export default function G2GOffer() {
     return { displayMake: makeFinal, displayModel: modelFinal };
   }, [makeSelect, makeOther, modelSelect, modelOther]);
 
-  const showVinFirstPanel =
-    entryMode === 'vin'
-    && flowMax >= FLOW.vin
-    && (!vinStepAcknowledged || !String(year || '').trim() || !ymmComplete);
+  const showVinVehicleStep =
+    entryMode === 'vin' && currentWizardStepId === WIZARD_STEP_IDS.vehicle;
 
   const startVinPath = () => {
     setEntryMode('vin');
@@ -827,7 +740,9 @@ export default function G2GOffer() {
     setSellOk(false);
     setSellConsent(false);
     setPhotosSubmitted(false);
-    setFlowMax(0);
+    setSkipVehicleStep(false);
+    setWizardStepIndex(0);
+    setWizardStepError('');
   };
 
   useEffect(() => {
@@ -858,7 +773,8 @@ export default function G2GOffer() {
     if (!canonicalMake || !canonicalModel) {
       setEntryMode('manual');
       setYear(yearStr);
-      setFlowMax(FLOW.year);
+      setSkipVehicleStep(false);
+      setWizardStepIndex(0);
       return undefined;
     }
 
@@ -866,7 +782,8 @@ export default function G2GOffer() {
     setYear(yearStr);
     setMakeSelect(canonicalMake);
     setModelSelect(canonicalModel);
-    setFlowMax(FLOW.zipTitle);
+    setSkipVehicleStep(true);
+    setWizardStepIndex(0);
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep link
   }, [searchParams]);
@@ -874,14 +791,14 @@ export default function G2GOffer() {
   const vinQueryFocusDone = useRef(false);
   useLayoutEffect(() => {
     if (searchParams.get('start') !== 'vin') return;
-    if (!showVinFirstPanel) return;
+    if (!showVinVehicleStep) return;
     if (vinQueryFocusDone.current) return;
     const el = vinFirstInputRef.current;
     if (!el) return;
     vinQueryFocusDone.current = true;
     el.focus({ preventScroll: true });
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [searchParams, showVinFirstPanel]);
+  }, [searchParams, showVinVehicleStep]);
 
   const switchToManualEntry = () => {
     setEntryMode('manual');
@@ -914,7 +831,9 @@ export default function G2GOffer() {
     setSellOk(false);
     setSellConsent(false);
     setPhotosSubmitted(false);
-    setFlowMax(0);
+    setSkipVehicleStep(false);
+    setWizardStepIndex(0);
+    setWizardStepError('');
   };
 
   const handleDecode = async () => {
@@ -1083,7 +1002,28 @@ export default function G2GOffer() {
 
   const modelListForMake = makeSelect && makeSelect !== OTHER_VALUE ? MODELS_BY_MAKE[makeSelect] || [] : [];
 
-  const canSubmitEstimate = unlocked >= FLOW.body;
+  const handleWizardBack = () => {
+    setWizardStepError('');
+    setFormError('');
+    setWizardStepIndex((i) => Math.max(0, i - 1));
+    scrollWizardStepIntoView();
+  };
+
+  const handleWizardNext = () => {
+    setWizardStepError('');
+    setFormError('');
+    const err = validateWizardStep(currentWizardStepId, wizardValidationState);
+    if (err) {
+      setWizardStepError(err);
+      return;
+    }
+    if (isLastWizardStep) {
+      handleEstimate({ preventDefault: () => {} });
+      return;
+    }
+    setWizardStepIndex((i) => Math.min(wizardTotalSteps - 1, i + 1));
+    scrollWizardStepIntoView();
+  };
 
   const showResultActions = Boolean(result);
 
@@ -1144,7 +1084,7 @@ export default function G2GOffer() {
           ? 'Start with your VIN or enter year, make, and model yourself — then answer a few quick questions. You’ll get one clear offer amount to help you decide what’s next.'
           : entryMode === null
             ? null
-            : 'Answer each question as it appears. Your previous answers stay on screen until you see your offer.'}
+            : 'Answer a few questions on each screen — use Next and Back anytime. Your answers are saved as you go.'}
       </p>
 
       {entryMode === null ? (
@@ -1159,7 +1099,9 @@ export default function G2GOffer() {
             className="g2g-btn g2g-btn--primary g2g-entry-choice__btn"
             onClick={() => {
               setEntryMode('manual');
-              setFlowMax(0);
+              setSkipVehicleStep(false);
+              setWizardStepIndex(0);
+              setWizardStepError('');
             }}
           >
             Enter year, make &amp; model
@@ -1174,13 +1116,34 @@ export default function G2GOffer() {
         </div>
         )
       ) : (
-      <div className="g2g-flow" aria-live="polite">
-        <form className="g2g-form g2g-form--offer g2g-form--flow" onSubmit={handleEstimate}>
-          {showVinFirstPanel ? (
-            <FlowBlock step={FLOW.vin} flowMax={flowMax}>
+      <div className="g2g-flow g2g-flow--wizard" aria-live="polite">
+        <form
+          className="g2g-form g2g-form--offer g2g-form--flow"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!showLeadGate && !result) {
+              handleWizardNext();
+            } else {
+              handleEstimate(e);
+            }
+          }}
+        >
+          {!showLeadGate && !result ? (
+            <WizardProgress
+              stepIndex={wizardStepIndex}
+              totalSteps={wizardTotalSteps}
+              stepTitle={WIZARD_STEP_LABELS[currentWizardStepId] || ''}
+            />
+          ) : null}
+
+          {!showLeadGate && !result ? (
+          <WizardStepCard stepRef={wizardStepRef}>
+            <div className="g2g-wizard-step__fields">
+          {currentWizardStepId === WIZARD_STEP_IDS.vehicle && entryMode === 'vin' ? (
+            <>
               <div className="g2g-flow-block-title">What&apos;s your VIN?</div>
-              <p className="g2g-flow-block-lead">
-                Enter your VIN and we&apos;ll fill in year, make, and model when we can, so you can skip those steps.
+              <p className="g2g-flow-block-lead g2g-wizard-step__lead">
+                Enter your VIN and we&apos;ll fill in year, make, and model when we can.
               </p>
               <div className="g2g-field">
                 <label htmlFor="g2g-vin-first">17-character VIN</label>
@@ -1267,12 +1230,15 @@ export default function G2GOffer() {
                   Prefer to enter year, make, and model instead?
                 </button>
               </div>
-            </FlowBlock>
+            </>
           ) : null}
 
-          {entryMode === 'manual' && flowMax >= FLOW.year ? (
-            <FlowBlock step={FLOW.year} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">What year is your vehicle?</div>
+          {currentWizardStepId === WIZARD_STEP_IDS.vehicle && entryMode === 'manual' ? (
+            <>
+              <div className="g2g-flow-block-title">Your vehicle</div>
+              <p className="g2g-flow-block-lead g2g-wizard-step__lead">
+                Select year, make, and model to continue.
+              </p>
               <div className="g2g-field">
                 <label htmlFor="g2g-year">Year</label>
                 <select
@@ -1289,12 +1255,6 @@ export default function G2GOffer() {
                   ))}
                 </select>
               </div>
-            </FlowBlock>
-          ) : null}
-
-          {entryMode === 'manual' && flowMax >= FLOW.make ? (
-            <FlowBlock step={FLOW.make} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">What make?</div>
               <div className="g2g-field">
                 <label htmlFor="g2g-make">Make</label>
                 <select
@@ -1320,12 +1280,6 @@ export default function G2GOffer() {
                   <option value={OTHER_VALUE}>Other (type make &amp; model)</option>
                 </select>
               </div>
-            </FlowBlock>
-          ) : null}
-
-          {entryMode === 'manual' && flowMax >= FLOW.model ? (
-            <FlowBlock step={FLOW.model} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">What model?</div>
               {makeSelect && makeSelect !== OTHER_VALUE ? (
                 <div className="g2g-field">
                   <label htmlFor="g2g-model">Model</label>
@@ -1391,12 +1345,12 @@ export default function G2GOffer() {
                   <p className="g2g-field-hint">Use when your exact trim isn&apos;t in the list.</p>
                 </div>
               ) : null}
-            </FlowBlock>
+            </>
           ) : null}
 
-          {flowMax >= FLOW.zipTitle ? (
-            <FlowBlock step={FLOW.zipTitle} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">Where is the vehicle &amp; what title status?</div>
+          {currentWizardStepId === WIZARD_STEP_IDS.location ? (
+            <>
+              <div className="g2g-flow-block-title">Location &amp; mileage</div>
               <div className="g2g-field">
                 <label htmlFor="g2g-zip">ZIP code</label>
                 <input
@@ -1427,12 +1381,6 @@ export default function G2GOffer() {
                 </select>
                 <p className="g2g-field-hint">Pricing uses your selection; verified title is not pulled yet.</p>
               </div>
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.mileage ? (
-            <FlowBlock step={FLOW.mileage} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">What&apos;s the mileage?</div>
               <div className="g2g-field">
                 <label htmlFor="g2g-mileage">Odometer miles</label>
                 <input
@@ -1446,15 +1394,15 @@ export default function G2GOffer() {
                   onChange={(e) => setMileageOdometer(e.target.value)}
                 />
                 <p className="g2g-field-hint">
-                  Enter the exact reading (commas optional). No mileage adjustment below 100,000 mi.
+                  Exact reading (commas optional). No mileage adjustment below 100,000 mi.
                 </p>
               </div>
-            </FlowBlock>
+            </>
           ) : null}
 
-          {flowMax >= FLOW.battery ? (
-            <FlowBlock step={FLOW.battery} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">Condition</div>
+          {currentWizardStepId === WIZARD_STEP_IDS.runs ? (
+            <>
+              <div className="g2g-flow-block-title">Battery &amp; keys</div>
               <YesNoRow
                 label="Battery"
                 value={battery}
@@ -1462,11 +1410,6 @@ export default function G2GOffer() {
                 groupId="g2g-battery"
                 hint="Yes = installed and working. No = missing or not working."
               />
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.key ? (
-            <FlowBlock step={FLOW.key} flowMax={flowMax}>
               <YesNoRow
                 label="Key availability"
                 value={key}
@@ -1481,11 +1424,6 @@ export default function G2GOffer() {
                 groupId="g2g-key"
                 hint="Yes = key is available. No = no key."
               />
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.startDrive ? (
-            <FlowBlock step={FLOW.startDrive} flowMax={flowMax}>
               <StartDriveRow
                 value={startDrive}
                 onChange={setStartDrive}
@@ -1497,22 +1435,17 @@ export default function G2GOffer() {
                     : undefined
                 }
               />
-            </FlowBlock>
+            </>
           ) : null}
 
-          {flowMax >= FLOW.tiresCondition ? (
-            <FlowBlock step={FLOW.tiresCondition} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">Tires</div>
+          {currentWizardStepId === WIZARD_STEP_IDS.tires ? (
+            <>
+              <div className="g2g-flow-block-title">Tires &amp; exterior</div>
               <TireConditionRow
                 value={tireCondition}
                 onChange={setTireCondition}
                 groupId="g2g-tires"
               />
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.exterior ? (
-            <FlowBlock step={FLOW.exterior} flowMax={flowMax}>
               <TwoOptionRow
                 label="Exterior condition"
                 value={exterior}
@@ -1523,11 +1456,6 @@ export default function G2GOffer() {
                 leftLabel="No major damage (minor dents/dings only)"
                 rightLabel="Has rust or visible exterior damage"
               />
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.exteriorComplete ? (
-            <FlowBlock step={FLOW.exteriorComplete} flowMax={flowMax}>
               <TwoOptionRow
                 label="Exterior completeness"
                 value={exteriorComplete}
@@ -1538,11 +1466,12 @@ export default function G2GOffer() {
                 leftLabel="All exterior parts (doors, bumpers, panels) are attached"
                 rightLabel="One or more are broken, loose, or missing"
               />
-            </FlowBlock>
+            </>
           ) : null}
 
-          {flowMax >= FLOW.glass ? (
-            <FlowBlock step={FLOW.glass} flowMax={flowMax}>
+          {currentWizardStepId === WIZARD_STEP_IDS.parts ? (
+            <>
+              <div className="g2g-flow-block-title">Glass, converter &amp; interior</div>
               <TwoOptionRow
                 label="Glass, mirrors &amp; lights"
                 value={bodyDamage.glass}
@@ -1553,11 +1482,6 @@ export default function G2GOffer() {
                 leftLabel="No damage (all intact)"
                 rightLabel="At least one is damaged or missing"
               />
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.catalytic ? (
-            <FlowBlock step={FLOW.catalytic} flowMax={flowMax}>
               <TwoOptionRow
                 label="Catalytic converter"
                 value={catalytic}
@@ -1568,11 +1492,6 @@ export default function G2GOffer() {
                 leftLabel="Present (attached)"
                 rightLabel="Missing"
               />
-            </FlowBlock>
-          ) : null}
-
-          {flowMax >= FLOW.interior ? (
-            <FlowBlock step={FLOW.interior} flowMax={flowMax}>
               <TwoOptionRow
                 label="Interior condition"
                 value={interiorQuality}
@@ -1583,17 +1502,37 @@ export default function G2GOffer() {
                 leftLabel="Clean — no heavy wear, odors, stains, or missing trim"
                 rightLabel="Heavy wear, odors/stains, ripped or missing upholstery, or missing trim/panels"
               />
-            </FlowBlock>
+            </>
           ) : null}
 
-          {flowMax >= FLOW.body ? (
-            <FlowBlock step={FLOW.body} flowMax={flowMax}>
-              <div className="g2g-flow-block-title">Body &amp; panels</div>
-              <p className="g2g-form-section-hint" style={{ marginTop: 0 }}>
-                For each area, choose whether there is no damage or some damage.
+          {currentWizardStepId === WIZARD_STEP_IDS.bodyA ? (
+            <>
+              <div className="g2g-flow-block-title">Body damage</div>
+              <p className="g2g-form-section-hint g2g-wizard-step__lead">
+                For each area, choose no damage or some damage.
               </p>
               <div className="g2g-damage-list">
-                {BODY_STRUCTURAL_KEYS.map((panelKey) => (
+                {BODY_PANEL_KEYS_A.map((panelKey) => (
+                  <DamageRow
+                    key={panelKey}
+                    label={BODY_PANEL_LABELS[panelKey]}
+                    value={bodyDamage[panelKey]}
+                    onChange={(v) => setPanel(panelKey, v)}
+                    groupId={`g2g-body-${panelKey}`}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
+
+          {currentWizardStepId === WIZARD_STEP_IDS.bodyB ? (
+            <>
+              <div className="g2g-flow-block-title">Body damage (continued)</div>
+              <p className="g2g-form-section-hint g2g-wizard-step__lead">
+                For each area, choose no damage or some damage.
+              </p>
+              <div className="g2g-damage-list">
+                {BODY_PANEL_KEYS_B.map((panelKey) => (
                   <DamageRow
                     key={panelKey}
                     label={BODY_PANEL_LABELS[panelKey]}
@@ -1613,10 +1552,42 @@ export default function G2GOffer() {
                   rightLabel="Yes — airbags are deployed"
                 />
               </div>
-            </FlowBlock>
+            </>
           ) : null}
 
-          <span ref={flowEndRef} className="g2g-flow-anchor" />
+            </div>
+            {wizardStepError ? (
+              <div className="g2g-alert g2g-alert--error g2g-wizard-step__error" role="alert">
+                {wizardStepError}
+              </div>
+            ) : null}
+          </WizardStepCard>
+          ) : null}
+
+          {!showLeadGate && !result ? (
+            <div className="g2g-wizard-nav">
+              <button
+                type="button"
+                className="g2g-btn g2g-btn--ghost g2g-wizard-nav__back"
+                onClick={handleWizardBack}
+                disabled={wizardStepIndex === 0}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                className="g2g-btn g2g-btn--primary g2g-wizard-nav__next"
+                onClick={handleWizardNext}
+                disabled={submitting}
+              >
+                {isLastWizardStep
+                  ? submitting
+                    ? 'Calculating…'
+                    : 'See what your car is worth'
+                  : 'Next'}
+              </button>
+            </div>
+          ) : null}
 
           {showLeadGate && !result ? (
             <div ref={leadGateRef} className="g2g-flow-block g2g-flow-block--current g2g-lead-gate">
@@ -1727,12 +1698,6 @@ export default function G2GOffer() {
           ) : null}
 
           {formError ? <div className="g2g-alert g2g-alert--error">{formError}</div> : null}
-
-          {canSubmitEstimate && !showLeadGate ? (
-            <button type="submit" className="g2g-btn g2g-btn--primary g2g-submit-sticky" disabled={submitting}>
-              {submitting ? 'Calculating…' : 'See what your car is worth'}
-            </button>
-          ) : null}
         </form>
       </div>
       )}
