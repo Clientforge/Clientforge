@@ -10,39 +10,28 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #061812;
-      --bg-elevated: #0c241c;
-      --paper: #f8faf7;
-      --ink: #0f1f18;
-      --muted: #5a6d63;
-      --emerald: #1a7a5c;
-      --emerald-bright: #23a378;
-      --emerald-soft: rgba(35, 163, 120, 0.14);
-      --gold: #c9a227;
-      --gold-light: #f0d878;
-      --gold-glow: rgba(201, 162, 39, 0.35);
-      --line: rgba(26, 122, 92, 0.22);
+      --bg: #ecfdf5;
+      --paper: #ffffff;
+      --ink: #0f2922;
+      --muted: #4b6358;
+      --emerald: #059669;
+      --emerald-bright: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.2);
+      --gold: #f59e0b;
+      --gold-light: #fbbf24;
+      --gold-glow: rgba(245, 158, 11, 0.35);
+      --line: rgba(5, 150, 105, 0.22);
       --radius: 18px;
-      --shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      --shadow: 0 16px 48px rgba(5, 80, 60, 0.12);
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: 'DM Sans', system-ui, sans-serif;
       font-size: 16px;
       line-height: 1.5;
-      color: var(--paper);
+      color: var(--ink);
       background: var(--bg);
       min-height: 100vh;
-    }
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 90% 55% at 50% -15%, rgba(35, 163, 120, 0.28), transparent 55%),
-        radial-gradient(ellipse 50% 40% at 100% 50%, rgba(201, 162, 39, 0.08), transparent 50%);
-      pointer-events: none;
-      z-index: 0;
     }
     .shell {
       position: relative;
@@ -61,7 +50,7 @@
       font-weight: 700;
       letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: var(--gold-light);
+      color: var(--emerald);
       margin-bottom: 10px;
     }
     .brand {
@@ -70,24 +59,22 @@
       font-weight: 700;
       letter-spacing: 0.02em;
       line-height: 1.1;
-      background: linear-gradient(135deg, #fff 0%, var(--gold-light) 45%, var(--emerald-bright) 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
+      color: var(--emerald);
     }
     .subtitle {
-      color: rgba(248, 250, 247, 0.72);
+      color: var(--muted);
       font-size: 1.02rem;
       max-width: 520px;
       margin: 12px auto 0;
     }
     .disclaimer {
       font-size: 0.78rem;
-      color: rgba(248, 250, 247, 0.45);
+      color: var(--muted);
       margin-top: 10px;
+      opacity: 0.85;
     }
     .panel {
-      background: linear-gradient(165deg, rgba(12, 36, 28, 0.96) 0%, rgba(8, 28, 22, 0.98) 100%);
+      background: var(--paper);
       border: 1px solid var(--line);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
@@ -102,7 +89,7 @@
       padding: 16px 12px;
       border: none;
       background: transparent;
-      color: rgba(248, 250, 247, 0.55);
+      color: var(--muted);
       font-family: inherit;
       font-size: 0.92rem;
       font-weight: 600;
@@ -110,10 +97,10 @@
       transition: color 0.15s ease, background 0.15s ease;
       position: relative;
     }
-    .tab:hover { color: var(--paper); }
+    .tab:hover { color: var(--ink); }
     .tab--active {
-      color: var(--gold-light);
-      background: rgba(35, 163, 120, 0.08);
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.08);
     }
     .tab--active::after {
       content: '';
@@ -123,7 +110,7 @@
       bottom: 0;
       height: 3px;
       border-radius: 3px 3px 0 0;
-      background: linear-gradient(90deg, var(--emerald-bright), var(--gold));
+      background: var(--emerald-bright);
     }
     .panel-body { padding: 24px 22px 28px; }
     @media (min-width: 640px) {
@@ -133,12 +120,12 @@
       font-family: 'Cormorant Garamond', Georgia, serif;
       font-size: 1.45rem;
       font-weight: 700;
-      color: var(--paper);
+      color: var(--ink);
       margin-bottom: 6px;
     }
     .section-hint {
       font-size: 0.85rem;
-      color: rgba(248, 250, 247, 0.52);
+      color: var(--muted);
       margin-bottom: 20px;
     }
     .controls-head {
@@ -152,16 +139,16 @@
     .btn-reset {
       padding: 8px 16px;
       border-radius: 999px;
-      border: 1px solid rgba(201, 162, 39, 0.45);
+      border: 1px solid var(--emerald);
       background: transparent;
-      color: var(--gold-light);
+      color: var(--emerald);
       font-family: inherit;
       font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s ease;
     }
-    .btn-reset:hover { background: rgba(201, 162, 39, 0.12); }
+    .btn-reset:hover { background: rgba(16, 185, 129, 0.1); }
     .control-grid {
       display: flex;
       flex-direction: column;
@@ -183,7 +170,7 @@
     .control-label {
       font-size: 0.9rem;
       font-weight: 600;
-      color: rgba(248, 250, 247, 0.9);
+      color: var(--ink);
     }
     .control-input-wrap {
       display: flex;
@@ -192,12 +179,12 @@
     }
     .control-input-wrap input[type="number"] {
       width: 100%;
-      max-width: 120px;
+      max-width: 128px;
       padding: 8px 10px;
       border-radius: 10px;
       border: 1px solid var(--line);
-      background: rgba(0, 0, 0, 0.25);
-      color: var(--paper);
+      background: var(--bg);
+      color: var(--ink);
       font-family: inherit;
       font-size: 0.95rem;
       font-weight: 600;
@@ -209,7 +196,7 @@
     }
     .suffix {
       font-size: 0.8rem;
-      color: rgba(248, 250, 247, 0.45);
+      color: var(--muted);
       white-space: nowrap;
     }
     input[type="range"] {
@@ -217,7 +204,7 @@
       height: 6px;
       -webkit-appearance: none;
       appearance: none;
-      background: rgba(248, 250, 247, 0.12);
+      background: rgba(5, 150, 105, 0.15);
       border-radius: 999px;
       margin-top: 4px;
     }
@@ -226,7 +213,7 @@
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: linear-gradient(145deg, var(--gold-light), var(--gold));
+      background: var(--emerald-bright);
       border: 2px solid var(--paper);
       box-shadow: 0 2px 8px var(--gold-glow);
       cursor: pointer;
@@ -235,7 +222,7 @@
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: linear-gradient(145deg, var(--gold-light), var(--gold));
+      background: var(--emerald-bright);
       border: 2px solid var(--paper);
       cursor: pointer;
     }
@@ -252,7 +239,7 @@
       .metrics-grid--five { grid-template-columns: repeat(5, 1fr); }
     }
     .metric-card {
-      background: rgba(0, 0, 0, 0.22);
+      background: var(--bg);
       border: 1px solid var(--line);
       border-radius: 14px;
       padding: 14px 12px;
@@ -262,25 +249,25 @@
       justify-content: space-between;
     }
     .metric-card--highlight {
-      border-color: rgba(201, 162, 39, 0.45);
-      background: linear-gradient(160deg, rgba(35, 163, 120, 0.12), rgba(201, 162, 39, 0.06));
+      border-color: var(--emerald-bright);
+      background: rgba(16, 185, 129, 0.12);
     }
     .metric-label {
       font-size: 0.72rem;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: rgba(248, 250, 247, 0.5);
+      color: var(--muted);
       line-height: 1.3;
     }
     .metric-value {
       font-size: clamp(1.15rem, 3.5vw, 1.45rem);
       font-weight: 700;
-      color: var(--paper);
+      color: var(--ink);
       margin-top: 6px;
     }
-    .metric-value--gold { color: var(--gold-light); }
-    .metric-value--emerald { color: #5ee0b0; }
+    .metric-value--gold { color: var(--emerald); }
+    .metric-value--emerald { color: var(--emerald); }
     .divider {
       height: 1px;
       background: var(--line);
@@ -289,14 +276,14 @@
     .revenue-chart {
       margin-top: 16px;
       padding: 18px 16px;
-      background: rgba(0, 0, 0, 0.2);
+      background: var(--bg);
       border: 1px solid var(--line);
       border-radius: 14px;
     }
     .chart-title {
       font-size: 0.82rem;
       font-weight: 600;
-      color: rgba(248, 250, 247, 0.55);
+      color: var(--muted);
       margin-bottom: 14px;
       text-align: center;
     }
@@ -333,22 +320,22 @@
       min-height: 4px;
     }
     .chart-bar--initial {
-      background: linear-gradient(180deg, var(--emerald-bright), var(--emerald));
+      background: var(--emerald-bright);
     }
     .chart-bar--repeat {
-      background: linear-gradient(180deg, var(--gold-light), var(--gold));
+      background: var(--gold);
     }
     .chart-legend {
       font-size: 0.78rem;
       font-weight: 600;
-      color: rgba(248, 250, 247, 0.65);
+      color: var(--muted);
       margin-top: 10px;
       text-align: center;
     }
     .chart-amount {
       font-size: 0.85rem;
       font-weight: 700;
-      color: var(--paper);
+      color: var(--ink);
       margin-top: 4px;
     }
     .cf-footer {
@@ -356,19 +343,20 @@
       padding: 28px 22px;
       text-align: center;
       border-top: 1px solid var(--line);
-      background: rgba(0, 0, 0, 0.2);
+      background: var(--paper);
       border-radius: var(--radius);
+      border: 1px solid var(--line);
     }
     .cf-tagline {
       font-family: 'Cormorant Garamond', Georgia, serif;
       font-size: 1.65rem;
       font-weight: 700;
       letter-spacing: 0.08em;
-      color: var(--gold-light);
+      color: var(--emerald);
       margin-bottom: 12px;
     }
     .cf-copy {
-      color: rgba(248, 250, 247, 0.62);
+      color: var(--muted);
       font-size: 0.95rem;
       max-width: 480px;
       margin: 0 auto 16px;
@@ -376,10 +364,10 @@
     }
     .cf-powered {
       font-size: 0.82rem;
-      color: rgba(248, 250, 247, 0.4);
+      color: var(--muted);
     }
     .cf-powered a {
-      color: var(--emerald-bright);
+      color: var(--emerald);
       font-weight: 600;
       text-decoration: none;
     }
@@ -479,13 +467,59 @@
       };
 
       var activeTab = 'facial';
+      var editingFieldKey = null;
 
       var FIELDS = [
-        { key: 'budget', label: 'Monthly advertising budget', min: 200, max: 15000, step: 50, prefix: '$', format: 'currency' },
-        { key: 'cpl', label: 'Cost per lead', min: 10, max: 150, step: 1, prefix: '$', format: 'currency' },
-        { key: 'conversionPct', label: 'Lead-to-paying-customer conversion rate', min: 5, max: 80, step: 1, suffix: '%', format: 'percent' },
-        { key: 'avgPurchase', label: 'Average customer purchase per visit', min: 50, max: 800, step: 5, prefix: '$', format: 'currency' },
-        { key: 'visits', label: 'Average visits per customer in 12 months', min: 1, max: 12, step: 1, suffix: ' visits', format: 'int' },
+        {
+          key: 'budget',
+          label: 'Monthly advertising budget',
+          sliderMin: 200,
+          sliderMax: 15000,
+          inputMin: 0,
+          inputMax: 250000,
+          step: 50,
+          prefix: '$',
+        },
+        {
+          key: 'cpl',
+          label: 'Cost per lead',
+          sliderMin: 10,
+          sliderMax: 150,
+          inputMin: 1,
+          inputMax: 500,
+          step: 1,
+          prefix: '$',
+        },
+        {
+          key: 'conversionPct',
+          label: 'Lead-to-paying-customer conversion rate',
+          sliderMin: 5,
+          sliderMax: 80,
+          inputMin: 0,
+          inputMax: 100,
+          step: 1,
+          suffix: '%',
+        },
+        {
+          key: 'avgPurchase',
+          label: 'Average customer purchase per visit',
+          sliderMin: 50,
+          sliderMax: 800,
+          inputMin: 0,
+          inputMax: 10000,
+          step: 5,
+          prefix: '$',
+        },
+        {
+          key: 'visits',
+          label: 'Average visits per customer in 12 months',
+          sliderMin: 1,
+          sliderMax: 12,
+          inputMin: 1,
+          inputMax: 12,
+          step: 1,
+          suffix: ' visits',
+        },
       ];
 
       function safeDiv(num, den) {
@@ -550,6 +584,43 @@
       var monthlyEl = document.getElementById('monthly-metrics');
       var revenueEl = document.getElementById('revenue-metrics');
 
+      function fieldByKey(key) {
+        for (var i = 0; i < FIELDS.length; i++) {
+          if (FIELDS[i].key === key) return FIELDS[i];
+        }
+        return null;
+      }
+
+      function normalizeFieldValue(field, raw) {
+        var v = parseFloat(raw);
+        if (Number.isNaN(v)) return null;
+        v = clamp(v, field.inputMin, field.inputMax);
+        if (field.key === 'visits') v = Math.round(v);
+        if (field.key === 'budget' || field.key === 'avgPurchase') v = Math.round(v);
+        return v;
+      }
+
+      function applySliderBounds(slider, field, value) {
+        slider.min = field.sliderMin;
+        slider.max = field.sliderMax;
+        if (value > field.sliderMax) slider.max = value;
+        if (value < field.sliderMin) slider.min = value;
+        slider.value = value;
+      }
+
+      function commitField(field, raw, row) {
+        var v = normalizeFieldValue(field, raw);
+        if (v == null) {
+          v = state[activeTab][field.key];
+        }
+        state[activeTab][field.key] = v;
+        var slider = row.querySelector('input[type="range"]');
+        var num = row.querySelector('input[type="number"]');
+        applySliderBounds(slider, field, v);
+        num.value = v;
+        render();
+      }
+
       function buildControls() {
         controlsEl.innerHTML = '';
         FIELDS.forEach(function (field) {
@@ -561,8 +632,8 @@
           label.innerHTML = '<span class="control-label">' + field.label + '</span>';
           var slider = document.createElement('input');
           slider.type = 'range';
-          slider.min = field.min;
-          slider.max = field.max;
+          slider.min = field.sliderMin;
+          slider.max = field.sliderMax;
           slider.step = field.step;
           slider.dataset.key = field.key;
           slider.setAttribute('aria-label', field.label);
@@ -572,9 +643,10 @@
           wrap.className = 'control-input-wrap';
           var num = document.createElement('input');
           num.type = 'number';
-          num.min = field.min;
-          num.max = field.max;
+          num.min = field.inputMin;
+          num.max = field.inputMax;
           num.step = field.step;
+          num.inputMode = field.key === 'visits' || field.key === 'conversionPct' ? 'numeric' : 'decimal';
           num.dataset.key = field.key;
           num.setAttribute('aria-label', field.label + ' value');
           if (field.prefix === '$') wrap.appendChild(document.createTextNode('$'));
@@ -590,26 +662,36 @@
           row.appendChild(wrap);
           controlsEl.appendChild(row);
 
-          function syncFromNum() {
-            var v = parseFloat(num.value);
-            if (Number.isNaN(v)) return;
-            v = clamp(v, field.min, field.max);
-            if (field.key === 'visits') v = Math.round(v);
+          num.addEventListener('focus', function () {
+            editingFieldKey = field.key;
+          });
+          num.addEventListener('blur', function () {
+            editingFieldKey = null;
+            commitField(field, num.value, row);
+          });
+          num.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              num.blur();
+            }
+          });
+          num.addEventListener('input', function () {
+            var v = normalizeFieldValue(field, num.value);
+            if (v == null) return;
             state[activeTab][field.key] = v;
-            slider.value = v;
-            num.value = field.key === 'visits' ? v : v;
+            applySliderBounds(slider, field, v);
             render();
-          }
+          });
 
           function syncFromSlider() {
+            editingFieldKey = null;
             var v = parseFloat(slider.value);
-            state[activeTab][field.key] = field.key === 'visits' ? Math.round(v) : v;
+            if (field.key === 'visits') v = Math.round(v);
+            state[activeTab][field.key] = v;
             num.value = v;
             render();
           }
 
-          num.addEventListener('change', syncFromNum);
-          num.addEventListener('input', syncFromNum);
           slider.addEventListener('input', syncFromSlider);
         });
       }
@@ -633,8 +715,10 @@
           var slider = row.querySelector('input[type="range"]');
           var num = row.querySelector('input[type="number"]');
           var val = s[field.key];
-          slider.value = val;
-          num.value = val;
+          applySliderBounds(slider, field, val);
+          if (editingFieldKey !== field.key) {
+            num.value = val;
+          }
         });
 
         monthlyEl.innerHTML =
@@ -673,7 +757,15 @@
       });
 
       document.getElementById('btn-reset').addEventListener('click', function () {
+        editingFieldKey = null;
         state[activeTab] = Object.assign({}, DEFAULTS[activeTab]);
+        FIELDS.forEach(function (field) {
+          var row = controlsEl.querySelector('[data-key="' + field.key + '"]');
+          if (!row) return;
+          var slider = row.querySelector('input[type="range"]');
+          slider.min = field.sliderMin;
+          slider.max = field.sliderMax;
+        });
         render();
       });
 
