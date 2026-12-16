@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="O'Réal MedSpa — Interactive Google Local Services Ads performance and retention revenue simulator.">
+  <title>LSA Campaign Simulator — O'Réal MedSpa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #061812;
+      --bg-elevated: #0c241c;
+      --paper: #f8faf7;
+      --ink: #0f1f18;
+      --muted: #5a6d63;
+      --emerald: #1a7a5c;
+      --emerald-bright: #23a378;
+      --emerald-soft: rgba(35, 163, 120, 0.14);
+      --gold: #c9a227;
+      --gold-light: #f0d878;
+      --gold-glow: rgba(201, 162, 39, 0.35);
+      --line: rgba(26, 122, 92, 0.22);
+      --radius: 18px;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--paper);
+      background: var(--bg);
+      min-height: 100vh;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 90% 55% at 50% -15%, rgba(35, 163, 120, 0.28), transparent 55%),
+        radial-gradient(ellipse 50% 40% at 100% 50%, rgba(201, 162, 39, 0.08), transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .shell {
+      position: relative;
+      z-index: 1;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+    }
+    .top-bar {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--gold-light);
+      margin-bottom: 10px;
+    }
+    .brand {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(2rem, 6vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, var(--gold-light) 45%, var(--emerald-bright) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .subtitle {
+      color: rgba(248, 250, 247, 0.72);
+      font-size: 1.02rem;
+      max-width: 520px;
+      margin: 12px auto 0;
+    }
+    .disclaimer {
+      font-size: 0.78rem;
+      color: rgba(248, 250, 247, 0.45);
+      margin-top: 10px;
+    }
+    .panel {
+      background: linear-gradient(165deg, rgba(12, 36, 28, 0.96) 0%, rgba(8, 28, 22, 0.98) 100%);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--line);
+    }
+    .tab {
+      flex: 1;
+      padding: 16px 12px;
+      border: none;
+      background: transparent;
+      color: rgba(248, 250, 247, 0.55);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
+      position: relative;
+    }
+    .tab:hover { color: var(--paper); }
+    .tab--active {
+      color: var(--gold-light);
+      background: rgba(35, 163, 120, 0.08);
+    }
+    .tab--active::after {
+      content: '';
+      position: absolute;
+      left: 12%;
+      right: 12%;
+      bottom: 0;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: linear-gradient(90deg, var(--emerald-bright), var(--gold));
+    }
+    .panel-body { padding: 24px 22px 28px; }
+    @media (min-width: 640px) {
+      .panel-body { padding: 28px 32px 32px; }
+    }
+    .section-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--paper);
+      margin-bottom: 6px;
+    }
+    .section-hint {
+      font-size: 0.85rem;
+      color: rgba(248, 250, 247, 0.52);
+      margin-bottom: 20px;
+    }
+    .controls-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .btn-reset {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(201, 162, 39, 0.45);
+      background: transparent;
+      color: var(--gold-light);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-reset:hover { background: rgba(201, 162, 39, 0.12); }
+    .control-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      margin-bottom: 28px;
+    }
+    .control {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    @media (min-width: 720px) {
+      .control {
+        grid-template-columns: 1fr 120px;
+        align-items: center;
+        gap: 16px;
+      }
+    }
+    .control-label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: rgba(248, 250, 247, 0.9);
+    }
+    .control-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .control-input-wrap input[type="number"] {
+      width: 100%;
+      max-width: 120px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--paper);
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .control-input-wrap input[type="number"]:focus {
+      outline: none;
+      border-color: var(--emerald-bright);
+      box-shadow: 0 0 0 2px var(--emerald-soft);
+    }
+    .suffix {
+      font-size: 0.8rem;
+      color: rgba(248, 250, 247, 0.45);
+      white-space: nowrap;
+    }
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(248, 250, 247, 0.12);
+      border-radius: 999px;
+      margin-top: 4px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, var(--gold-light), var(--gold));
+      border: 2px solid var(--paper);
+      box-shadow: 0 2px 8px var(--gold-glow);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, var(--gold-light), var(--gold));
+      border: 2px solid var(--paper);
+      cursor: pointer;
+    }
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    @media (min-width: 640px) {
+      .metrics-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (min-width: 840px) {
+      .metrics-grid--five { grid-template-columns: repeat(5, 1fr); }
+    }
+    .metric-card {
+      background: rgba(0, 0, 0, 0.22);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 12px;
+      min-height: 88px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .metric-card--highlight {
+      border-color: rgba(201, 162, 39, 0.45);
+      background: linear-gradient(160deg, rgba(35, 163, 120, 0.12), rgba(201, 162, 39, 0.06));
+    }
+    .metric-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(248, 250, 247, 0.5);
+      line-height: 1.3;
+    }
+    .metric-value {
+      font-size: clamp(1.15rem, 3.5vw, 1.45rem);
+      font-weight: 700;
+      color: var(--paper);
+      margin-top: 6px;
+    }
+    .metric-value--gold { color: var(--gold-light); }
+    .metric-value--emerald { color: #5ee0b0; }
+    .divider {
+      height: 1px;
+      background: var(--line);
+      margin: 8px 0 24px;
+    }
+    .revenue-chart {
+      margin-top: 16px;
+      padding: 18px 16px;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .chart-title {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: rgba(248, 250, 247, 0.55);
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .chart-bars {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 24px;
+      height: 160px;
+      padding-bottom: 8px;
+    }
+    .chart-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      max-width: 120px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .chart-bar-wrap {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      min-height: 0;
+    }
+    .chart-bar {
+      width: 56px;
+      max-width: 80%;
+      border-radius: 10px 10px 4px 4px;
+      transition: height 0.35s ease;
+      min-height: 4px;
+    }
+    .chart-bar--initial {
+      background: linear-gradient(180deg, var(--emerald-bright), var(--emerald));
+    }
+    .chart-bar--repeat {
+      background: linear-gradient(180deg, var(--gold-light), var(--gold));
+    }
+    .chart-legend {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: rgba(248, 250, 247, 0.65);
+      margin-top: 10px;
+      text-align: center;
+    }
+    .chart-amount {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--paper);
+      margin-top: 4px;
+    }
+    .cf-footer {
+      margin-top: 36px;
+      padding: 28px 22px;
+      text-align: center;
+      border-top: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: var(--radius);
+    }
+    .cf-tagline {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--gold-light);
+      margin-bottom: 12px;
+    }
+    .cf-copy {
+      color: rgba(248, 250, 247, 0.62);
+      font-size: 0.95rem;
+      max-width: 480px;
+      margin: 0 auto 16px;
+      line-height: 1.55;
+    }
+    .cf-powered {
+      font-size: 0.82rem;
+      color: rgba(248, 250, 247, 0.4);
+    }
+    .cf-powered a {
+      color: var(--emerald-bright);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .cf-powered a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <div class="shell">
+    <header class="top-bar">
+      <p class="eyebrow">Illustrative projections</p>
+      <h1 class="brand">O'Réal MedSpa</h1>
+      <p class="subtitle">LSA campaign &amp; retention revenue simulator — adjust assumptions to explore one month of ad spend and 12-month value from customers acquired that month.</p>
+      <p class="disclaimer">Estimates only. Not a guarantee of results. Each service maintains independent settings.</p>
+    </header>
+
+    <main class="panel" id="simulator">
+      <div class="tabs" role="tablist" aria-label="Service type">
+        <button type="button" class="tab tab--active" role="tab" aria-selected="true" data-tab="facial">Facial Spa</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="laser">Laser Hair Removal</button>
+      </div>
+
+      <div class="panel-body">
+        <div class="controls-head">
+          <div>
+            <h2 class="section-title">Campaign settings</h2>
+            <p class="section-hint" style="margin-bottom:0">Drag sliders or type exact values.</p>
+          </div>
+          <button type="button" class="btn-reset" id="btn-reset">Reset to defaults</button>
+        </div>
+
+        <div class="control-grid" id="controls"></div>
+
+        <div class="divider"></div>
+
+        <h2 class="section-title">Projected monthly results</h2>
+        <p class="section-hint">From your advertising budget for the selected month.</p>
+        <div class="metrics-grid metrics-grid--five" id="monthly-metrics"></div>
+
+        <div class="divider"></div>
+
+        <h2 class="section-title">Customer revenue potential</h2>
+        <p class="section-hint">For customers acquired during this ad month only — over the next 12 months.</p>
+        <div class="metrics-grid" id="revenue-metrics"></div>
+
+        <div class="revenue-chart" aria-hidden="false">
+          <p class="chart-title">Initial appointment revenue vs. repeat visit revenue</p>
+          <div class="chart-bars" id="chart-bars">
+            <div class="chart-col">
+              <div class="chart-bar-wrap">
+                <div class="chart-bar chart-bar--initial" id="bar-initial"></div>
+              </div>
+              <span class="chart-legend">Initial visits</span>
+              <span class="chart-amount" id="chart-initial-amt">—</span>
+            </div>
+            <div class="chart-col">
+              <div class="chart-bar-wrap">
+                <div class="chart-bar chart-bar--repeat" id="bar-repeat"></div>
+              </div>
+              <span class="chart-legend">Repeat visits</span>
+              <span class="chart-amount" id="chart-repeat-amt">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="cf-footer">
+      <p class="cf-tagline">Acquire. Retain. Grow.</p>
+      <p class="cf-copy">ClientForge AI helps turn first-time customers into repeat customers through automated follow-ups, rebooking reminders and personalized engagement.</p>
+      <p class="cf-powered">Powered by ClientForge AI — <a href="https://app.clientforge-ai.com/" target="_blank" rel="noopener noreferrer">app.clientforge-ai.com</a></p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var DEFAULTS = {
+        facial: {
+          budget: 1000,
+          cpl: 25,
+          conversionPct: 40,
+          avgPurchase: 200,
+          visits: 3,
+        },
+        laser: {
+          budget: 1000,
+          cpl: 35,
+          conversionPct: 40,
+          avgPurchase: 250,
+          visits: 3,
+        },
+      };
+
+      var state = {
+        facial: Object.assign({}, DEFAULTS.facial),
+        laser: Object.assign({}, DEFAULTS.laser),
+      };
+
+      var activeTab = 'facial';
+
+      var FIELDS = [
+        { key: 'budget', label: 'Monthly advertising budget', min: 200, max: 15000, step: 50, prefix: '$', format: 'currency' },
+        { key: 'cpl', label: 'Cost per lead', min: 10, max: 150, step: 1, prefix: '$', format: 'currency' },
+        { key: 'conversionPct', label: 'Lead-to-paying-customer conversion rate', min: 5, max: 80, step: 1, suffix: '%', format: 'percent' },
+        { key: 'avgPurchase', label: 'Average customer purchase per visit', min: 50, max: 800, step: 5, prefix: '$', format: 'currency' },
+        { key: 'visits', label: 'Average visits per customer in 12 months', min: 1, max: 12, step: 1, suffix: ' visits', format: 'int' },
+      ];
+
+      function safeDiv(num, den) {
+        if (!den || !Number.isFinite(den) || den <= 0) return 0;
+        if (!Number.isFinite(num)) return 0;
+        return num / den;
+      }
+
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function formatCurrency(n) {
+        if (!Number.isFinite(n)) return '$0';
+        return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
+      }
+
+      function formatNumber(n, decimals) {
+        if (!Number.isFinite(n)) return '0';
+        return n.toLocaleString('en-US', { maximumFractionDigits: decimals != null ? decimals : 0 });
+      }
+
+      function formatRoas(n) {
+        if (!Number.isFinite(n) || n <= 0) return '0×';
+        return n.toFixed(2) + '×';
+      }
+
+      function compute(s) {
+        var budget = Number(s.budget) || 0;
+        var cpl = Number(s.cpl) || 0;
+        var conv = (Number(s.conversionPct) || 0) / 100;
+        var avg = Number(s.avgPurchase) || 0;
+        var visits = Math.round(Number(s.visits) || 1);
+        visits = clamp(visits, 1, 12);
+
+        var leads = safeDiv(budget, cpl);
+        var customers = leads * conv;
+        var cpa = safeDiv(budget, customers);
+        var initialRevenue = customers * avg;
+        var repeatRevenue = initialRevenue * Math.max(0, visits - 1);
+        var totalRevenue = initialRevenue * visits;
+        var revenuePerCustomer = avg * visits;
+        var initialRoas = safeDiv(initialRevenue, budget);
+        var roas12 = safeDiv(totalRevenue, budget);
+
+        return {
+          leads: leads,
+          customers: customers,
+          cpa: cpa,
+          initialRevenue: initialRevenue,
+          repeatRevenue: repeatRevenue,
+          totalRevenue: totalRevenue,
+          revenuePerCustomer: revenuePerCustomer,
+          initialRoas: initialRoas,
+          roas12: roas12,
+          visits: visits,
+          budget: budget,
+        };
+      }
+
+      var controlsEl = document.getElementById('controls');
+      var monthlyEl = document.getElementById('monthly-metrics');
+      var revenueEl = document.getElementById('revenue-metrics');
+
+      function buildControls() {
+        controlsEl.innerHTML = '';
+        FIELDS.forEach(function (field) {
+          var row = document.createElement('div');
+          row.className = 'control';
+          row.dataset.key = field.key;
+
+          var label = document.createElement('div');
+          label.innerHTML = '<span class="control-label">' + field.label + '</span>';
+          var slider = document.createElement('input');
+          slider.type = 'range';
+          slider.min = field.min;
+          slider.max = field.max;
+          slider.step = field.step;
+          slider.dataset.key = field.key;
+          slider.setAttribute('aria-label', field.label);
+          label.appendChild(slider);
+
+          var wrap = document.createElement('div');
+          wrap.className = 'control-input-wrap';
+          var num = document.createElement('input');
+          num.type = 'number';
+          num.min = field.min;
+          num.max = field.max;
+          num.step = field.step;
+          num.dataset.key = field.key;
+          num.setAttribute('aria-label', field.label + ' value');
+          if (field.prefix === '$') wrap.appendChild(document.createTextNode('$'));
+          wrap.appendChild(num);
+          if (field.suffix) {
+            var suf = document.createElement('span');
+            suf.className = 'suffix';
+            suf.textContent = field.suffix;
+            wrap.appendChild(suf);
+          }
+
+          row.appendChild(label);
+          row.appendChild(wrap);
+          controlsEl.appendChild(row);
+
+          function syncFromNum() {
+            var v = parseFloat(num.value);
+            if (Number.isNaN(v)) return;
+            v = clamp(v, field.min, field.max);
+            if (field.key === 'visits') v = Math.round(v);
+            state[activeTab][field.key] = v;
+            slider.value = v;
+            num.value = field.key === 'visits' ? v : v;
+            render();
+          }
+
+          function syncFromSlider() {
+            var v = parseFloat(slider.value);
+            state[activeTab][field.key] = field.key === 'visits' ? Math.round(v) : v;
+            num.value = v;
+            render();
+          }
+
+          num.addEventListener('change', syncFromNum);
+          num.addEventListener('input', syncFromNum);
+          slider.addEventListener('input', syncFromSlider);
+        });
+      }
+
+      function metricCard(label, value, highlight) {
+        var cardCls = highlight ? ' metric-card--highlight' : '';
+        var valCls = highlight ? ' metric-value--gold' : '';
+        return '<div class="metric-card' + cardCls + '">' +
+          '<span class="metric-label">' + label + '</span>' +
+          '<span class="metric-value' + valCls + '">' + value + '</span>' +
+          '</div>';
+      }
+
+      function render() {
+        var s = state[activeTab];
+        var m = compute(s);
+
+        FIELDS.forEach(function (field) {
+          var row = controlsEl.querySelector('[data-key="' + field.key + '"]');
+          if (!row) return;
+          var slider = row.querySelector('input[type="range"]');
+          var num = row.querySelector('input[type="number"]');
+          var val = s[field.key];
+          slider.value = val;
+          num.value = val;
+        });
+
+        monthlyEl.innerHTML =
+          metricCard('Estimated leads', formatNumber(m.leads, 1)) +
+          metricCard('New paying customers', formatNumber(m.customers, 1)) +
+          metricCard('Cost per acquisition', formatCurrency(m.cpa)) +
+          metricCard('Initial appointment revenue', formatCurrency(m.initialRevenue), true) +
+          metricCard('Return on advertising spend', formatRoas(m.initialRoas), true);
+
+        revenueEl.innerHTML =
+          metricCard('Initial appointment revenue', formatCurrency(m.initialRevenue)) +
+          metricCard('Additional revenue from repeat visits', formatCurrency(m.repeatRevenue)) +
+          metricCard('Total potential revenue (12 months)', formatCurrency(m.totalRevenue), true) +
+          metricCard('Average 12-month revenue per customer', formatCurrency(m.revenuePerCustomer)) +
+          metricCard('Potential 12-month ROAS', formatRoas(m.roas12), true);
+
+        var maxBar = Math.max(m.initialRevenue, m.repeatRevenue, 1);
+        var initialPct = Math.max(4, (m.initialRevenue / maxBar) * 100);
+        var repeatPct = Math.max(4, (m.repeatRevenue / maxBar) * 100);
+        document.getElementById('bar-initial').style.height = initialPct + '%';
+        document.getElementById('bar-repeat').style.height = repeatPct + '%';
+        document.getElementById('chart-initial-amt').textContent = formatCurrency(m.initialRevenue);
+        document.getElementById('chart-repeat-amt').textContent = formatCurrency(m.repeatRevenue);
+      }
+
+      document.querySelectorAll('.tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeTab = btn.dataset.tab;
+          document.querySelectorAll('.tab').forEach(function (t) {
+            var on = t === btn;
+            t.classList.toggle('tab--active', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          render();
+        });
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', function () {
+        state[activeTab] = Object.assign({}, DEFAULTS[activeTab]);
+        render();
+      });
+
+      buildControls();
+      render();
+    })();
+  </script>
+
+</body>
+</html>
