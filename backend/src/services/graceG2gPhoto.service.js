@@ -155,7 +155,15 @@ function normalizeLeadId(leadId) {
   return id;
 }
 
-async function createPhotoSubmission({ leadId, sessionId, contact, vehicle, estimate, files }) {
+async function createPhotoSubmission({
+  leadId,
+  sessionId,
+  contact,
+  vehicle,
+  estimate,
+  files,
+  skipTeamNotify = false,
+}) {
   if (!files || files.length === 0) {
     throw new G2gPhotoError('Upload at least one photo.');
   }
@@ -256,6 +264,15 @@ async function createPhotoSubmission({ leadId, sessionId, contact, vehicle, esti
 
   const reviewUrl = `${publicAppBaseUrl()}/g2g-review/${reviewToken}`;
   try {
+    if (skipTeamNotify) {
+      console.log(`[g2g-photo] staging lab — team notify skipped submission=${submissionId}`);
+      return {
+        submissionId,
+        reviewToken,
+        leadId: resolvedLeadId,
+        staging: true,
+      };
+    }
     const notifyPhones = resolveG2gPhotoNotifyPhones();
     if (notifyPhones.length > 0) {
       const from = await resolveFromNumber(tenantId);

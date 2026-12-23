@@ -1,3 +1,6 @@
+/** True for /g2g-lab/ staging build — sends staging API headers, shows lab banner. */
+export const G2G_STAGING = String(import.meta.env.VITE_G2G_STAGING || '').toLowerCase() === 'true';
+
 /** Route prefix for G2G demo links. Root build sets VITE_G2G_BASE=/ */
 export const G2G_BASE = (() => {
   const raw = import.meta.env.VITE_G2G_BASE;

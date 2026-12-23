@@ -17,6 +17,7 @@ const {
   recordGraceEstimateSnapshot,
   getG2gEstimateSnapshots,
 } = require('../services/graceEstimateSnapshot.service');
+const { isG2gStagingRequest } = require('../utils/g2gStagingRequest');
 const {
   createPhotoSubmission,
   getSubmissionByToken,
@@ -205,13 +206,14 @@ router.get('/vin-decode/:vin', async (req, res) => {
 router.post('/grace-estimate', async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
+    const staging = isG2gStagingRequest(req);
     const out = await computeGraceEstimate(req.body);
     const logInput = { ...req.body };
     const sessionId =
       logInput.sessionId != null ? String(logInput.sessionId).slice(0, 80) : null;
     delete logInput.sessionId;
     recordGraceEstimateSnapshot({
-      source: 'api_grace_estimate',
+      source: staging ? 'api_grace_estimate_lab' : 'api_grace_estimate',
       sessionId,
       input: logInput,
       result: out,
@@ -254,7 +256,7 @@ router.post('/grace-estimate-snapshot', estimateSnapshotLimiter, async (req, res
 router.post('/g2g-lead/start', sellIntentLimiter, async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
-    const result = await startG2gLead(req.body);
+    const result = await startG2gLead(req.body, { staging: isG2gStagingRequest(req) });
     return res.json(result);
   } catch (err) {
     if (err instanceof G2gLeadError) {
@@ -271,7 +273,7 @@ router.post('/g2g-lead/start', sellIntentLimiter, async (req, res) => {
 router.post('/g2g-notify-estimate', sellIntentLimiter, async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
-    const result = await notifyG2gEstimateLead(req.body);
+    const result = await notifyG2gEstimateLead(req.body, { staging: isG2gStagingRequest(req) });
     return res.json(result);
   } catch (err) {
     if (err instanceof G2gLeadError) {
@@ -338,6 +340,7 @@ router.post(
         vehicle,
         estimate,
         files: req.files || [],
+        skipTeamNotify: isG2gStagingRequest(req),
       });
       return res.json(result);
     } catch (err) {

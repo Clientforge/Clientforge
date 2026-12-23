@@ -162,7 +162,7 @@ function validateContactBody(body) {
 /**
  * Create or update a G2G lead when contact info is submitted (before vehicle step).
  */
-const startG2gLead = async (body) => {
+const startG2gLead = async (body, { staging = false } = {}) => {
   const v = validateContactBody(body);
   const tenantId = tenantIdForG2g();
   const metadata = {
@@ -171,7 +171,9 @@ const startG2gLead = async (body) => {
     zip: v.zip,
     city: v.city,
     state: v.state,
+    ...(staging ? { g2gLab: true } : {}),
   };
+  const leadSource = staging ? `${G2G_SOURCE}_lab` : G2G_SOURCE;
 
   const existing = await db.query(
     'SELECT * FROM leads WHERE tenant_id = $1 AND phone = $2',
@@ -190,20 +192,20 @@ const startG2gLead = async (body) => {
            last_activity_at = NOW(),
            updated_at = NOW()
        WHERE id = $1`,
-      [row.id, v.firstName, v.email, G2G_SOURCE, JSON.stringify(mergedMeta)],
+      [row.id, v.firstName, v.email, leadSource, JSON.stringify(mergedMeta)],
     );
     const updated = await db.query('SELECT * FROM leads WHERE id = $1', [row.id]);
-    return { leadId: updated.rows[0].id, isNew: false };
+    return { leadId: updated.rows[0].id, isNew: false, staging: !!staging };
   }
 
   const { lead } = await createLead(tenantId, {
     firstName: v.firstName,
     phone: v.phone,
     email: v.email,
-    source: G2G_SOURCE,
+    source: leadSource,
     metadata,
   });
-  return { leadId: lead.id, isNew: true };
+  return { leadId: lead.id, isNew: true, staging: !!staging };
 };
 
 function buildEstimateSmsBody(v) {
@@ -394,7 +396,31 @@ async function updateLeadAfterEstimate(tenantId, leadId, phone, patch) {
 /**
  * After estimate is generated — notify team and mark lead ESTIMATE_COMPLETED.
  */
-const notifyG2gEstimateLead = async (body) => {
+const notifyG2gEstimateLead = async (body, { staging = false } = {}) => {
+  const v = validateEstimateNotifyBody(body);
+  if (staging) {
+    const tenantId = tenantIdForG2g();
+    const metadataPatch = {
+      funnelStage: 'ESTIMATE_COMPLETED',
+      sessionId: v.sessionId,
+      zip: v.zip,
+      city: v.city,
+      state: v.state,
+      vehicle: v.vehicle,
+      estimate: v.estimate,
+      lastEstimateAt: new Date().toISOString(),
+      g2gLab: true,
+    };
+    const resolvedLeadId = await updateLeadAfterEstimate(
+      tenantId,
+      v.leadId,
+      v.phone,
+      metadataPatch,
+    );
+    console.log(`[g2g-estimate] staging lab — team notify skipped lead=${resolvedLeadId || 'none'}`);
+    return { ok: true, leadId: resolvedLeadId, teamSmsSent: false, staging: true };
+  }
+
   const notifyPhones = resolveEstimateNotifyPhones();
   if (notifyPhones.length === 0) {
     throw new G2gLeadError(
@@ -402,8 +428,6 @@ const notifyG2gEstimateLead = async (body) => {
       503,
     );
   }
-
-  const v = validateEstimateNotifyBody(body);
   const tenantId = tenantIdForG2g();
   const existingLead = await fetchLeadRow(tenantId, v.leadId, v.phone);
   const sendTeamSms = shouldSendEstimateTeamSms(existingLead?.metadata);

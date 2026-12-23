@@ -1901,3 +1901,16 @@ a.g2g-nav-cta.g2g-nav--active {
 .g2g-steps--compact .g2g-step__icon {
   display: none;
 }
+
+.g2g-staging-banner {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  padding: 0.55rem 1rem;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #3d2208;
+  background: #f5c542;
+  border-bottom: 1px solid rgba(61, 34, 8, 0.15);
+}

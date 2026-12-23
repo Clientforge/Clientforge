@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './GraceToGraceDemo.css';
 import { BRAND } from './constants';
+import { G2G_STAGING } from './g2gBase';
 import { g2gLinkPath } from './g2gEmbedLink';
 import { useG2gEmbed } from './useG2gEmbed';
 
@@ -47,8 +48,13 @@ export default function G2GLayout() {
   }, [menuOpen]);
 
   return (
-    <div className={`g2g-demo-root${embedded ? ' g2g-embed-mode' : ''}`}>
+    <div className={`g2g-demo-root${embedded ? ' g2g-embed-mode' : ''}${G2G_STAGING ? ' g2g-staging-mode' : ''}`}>
       <div className="g2g-shell">
+        {G2G_STAGING ? (
+          <div className="g2g-staging-banner" role="status">
+            Staging lab — offers and leads are for testing only. Team texts and emails are disabled.
+          </div>
+        ) : null}
         {!embedded ? (
           <header className="g2g-header">
             <div className="g2g-header-inner">

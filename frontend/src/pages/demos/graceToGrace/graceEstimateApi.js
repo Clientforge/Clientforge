@@ -1,4 +1,12 @@
+import { G2G_STAGING } from './g2gBase';
+
 const apiBase = () => (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3000/api/v1');
+
+function g2gJsonHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  if (G2G_STAGING) headers['X-G2G-Staging'] = '1';
+  return headers;
+}
 
 /**
  * Server-side Grace v1 estimate (title, scrap index, market proxy).
@@ -7,7 +15,7 @@ const apiBase = () => (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3000
 export async function postGraceEstimate(payload) {
   const res = await fetch(`${apiBase()}/public/grace-estimate`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: g2gJsonHeaders(),
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
@@ -21,7 +29,7 @@ export async function postGraceEstimate(payload) {
 export async function postG2gLeadStart({ firstName, phone, email, zip, city, state, sessionId }) {
   const res = await fetch(`${apiBase()}/public/g2g-lead/start`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: g2gJsonHeaders(),
     body: JSON.stringify({ firstName, phone, email, zip, city, state, sessionId }),
   });
   const data = await res.json().catch(() => ({}));
@@ -35,7 +43,7 @@ export async function postG2gLeadStart({ firstName, phone, email, zip, city, sta
 export async function postG2gNotifyEstimate(payload) {
   const res = await fetch(`${apiBase()}/public/g2g-notify-estimate`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: g2gJsonHeaders(),
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
@@ -58,8 +66,10 @@ export async function postG2gPhotoSubmission({ leadId, sessionId, contact, vehic
   for (const file of photos) {
     form.append('photos', file);
   }
+  const photoHeaders = G2G_STAGING ? { 'X-G2G-Staging': '1' } : undefined;
   const res = await fetch(`${apiBase()}/public/g2g-photo-submission`, {
     method: 'POST',
+    headers: photoHeaders,
     body: form,
   });
   const data = await res.json().catch(() => ({}));
@@ -73,7 +83,7 @@ export async function postG2gPhotoSubmission({ leadId, sessionId, contact, vehic
 export async function postGraceSellIntent(payload) {
   const res = await fetch(`${apiBase()}/public/grace-sell-intent`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: g2gJsonHeaders(),
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));

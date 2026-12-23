@@ -237,6 +237,7 @@ app.use('/api/v1/admin',     authenticate, requireSuperAdmin, require('./routes/
 const LANDING_DIR = path.join(__dirname, '../../landing');
 const G2G_DIR = path.join(__dirname, '../../grace-to-grace-web/dist');
 const G2G_ROOT_DIR = path.join(__dirname, '../../frontend/dist-g2g-public');
+const G2G_LAB_DIR = path.join(__dirname, '../../frontend/dist-g2g-lab');
 
 function sendG2gRootSpaIndex(res) {
   const g2gIndex = path.join(G2G_ROOT_DIR, 'index.html');
@@ -475,6 +476,27 @@ app.get(/^\/grace-to-grace\/?.*$/, (req, res, next) => {
   return res.sendFile(g2gIndex);
 });
 
+/** Staging duplicate of Cash4JunkCar — /g2g-lab/ on ClientForge host (see docs/g2g-lab.md). */
+app.use('/g2g-lab', staticWithFreshIndex(G2G_LAB_DIR));
+app.get(/^\/g2g-lab\/?.*$/, (req, res, next) => {
+  const rel = req.path.replace(/^\/g2g-lab\/?/, '');
+  const lastSeg = rel.split('/').filter(Boolean).pop() || '';
+  if (lastSeg.includes('.')) {
+    return res.status(404).type('text').send('Not found');
+  }
+  const labIndex = path.join(G2G_LAB_DIR, 'index.html');
+  if (!fs.existsSync(labIndex)) {
+    return res.status(503).json({
+      error: 'G2G lab not built',
+      message:
+        'frontend/dist-g2g-lab is missing. Run: cd backend && npm run build (includes build:g2g-lab-root).',
+    });
+  }
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  return res.sendFile(labIndex);
+});
+
 app.get(/^\/amy-app\/?.*$/, (req, res, next) => {
   const rel = req.path.replace(/^\/amy-app\/?/, '');
   const lastSeg = rel.split('/').filter(Boolean).pop() || '';
@@ -539,6 +561,9 @@ app.get(/^\/(?!api).*/, (req, res, next) => {
     return next();
   }
   if (req.path === '/grace-to-grace' || req.path.startsWith('/grace-to-grace/')) {
+    return next();
+  }
+  if (req.path === '/g2g-lab' || req.path.startsWith('/g2g-lab/')) {
     return next();
   }
   if (req.path === '/amy-app' || req.path.startsWith('/amy-app/')) {

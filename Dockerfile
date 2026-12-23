@@ -9,7 +9,7 @@ WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ .
-RUN npm run build && npm run build:g2g-public
+RUN npm run build && npm run build:g2g-public && npm run build:g2g-lab
 
 # Stage 2: Grace to Grace legacy subpath app (Vite)
 FROM node:20-alpine AS g2g-build
@@ -40,6 +40,7 @@ COPY backend/ ./backend/
 # Static assets the Express app serves (must match paths in backend/src/app.js)
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 COPY --from=frontend-build /app/frontend/dist-g2g-public ./frontend/dist-g2g-public
+COPY --from=frontend-build /app/frontend/dist-g2g-lab ./frontend/dist-g2g-lab
 COPY --from=g2g-build /app/grace-to-grace-web/dist ./grace-to-grace-web/dist
 COPY --from=amy-build /app/amy-app/dist ./amy-app/dist
 
