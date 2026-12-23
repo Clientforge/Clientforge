@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "build:g2g-public": "VITE_G2G_BASE=/ VITE_G2G_ROUTER_BASENAME=/ vite build --config vite.g2g-public.config.js && cp dist-g2g-public/g2g-public.html dist-g2g-public/index.html",
-    "build:g2g-lab": "VITE_G2G_BASE=/g2g-lab VITE_G2G_ROUTER_BASENAME=/g2g-lab VITE_G2G_STAGING=true vite build --config vite.g2g-lab.config.js && cp dist-g2g-lab/g2g-lab.html dist-g2g-lab/index.html",
-    "dev:g2g-lab": "VITE_G2G_BASE=/g2g-lab VITE_G2G_ROUTER_BASENAME=/g2g-lab VITE_G2G_STAGING=true vite --config vite.g2g-lab.config.js",
+    "build:g2g-lab": "VITE_G2G_BASE=/g2g-lab VITE_G2G_ROUTER_BASENAME=/g2g-lab VITE_G2G_STAGING=true VITE_G2G_USE_PEDDLE=true vite build --config vite.g2g-lab.config.js && cp dist-g2g-lab/g2g-lab.html dist-g2g-lab/index.html",
+    "dev:g2g-lab": "VITE_G2G_BASE=/g2g-lab VITE_G2G_ROUTER_BASENAME=/g2g-lab VITE_G2G_STAGING=true VITE_G2G_USE_PEDDLE=true vite --config vite.g2g-lab.config.js",
     "lint": "eslint .",
     "preview": "vite preview"
   },

@@ -1,4 +1,4 @@
-import { G2G_STAGING } from './g2gBase';
+import { G2G_STAGING, G2G_USE_PEDDLE } from './g2gBase';
 
 const apiBase = () => (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3000/api/v1');
 
@@ -13,7 +13,10 @@ function g2gJsonHeaders() {
  * Uses unauthenticated fetch so missing JWT does not redirect to /login.
  */
 export async function postGraceEstimate(payload) {
-  const res = await fetch(`${apiBase()}/public/grace-estimate`, {
+  const path = G2G_USE_PEDDLE
+    ? '/public/g2g-lab/external-quote'
+    : '/public/grace-estimate';
+  const res = await fetch(`${apiBase()}${path}`, {
     method: 'POST',
     headers: g2gJsonHeaders(),
     body: JSON.stringify(payload),
@@ -21,6 +24,23 @@ export async function postGraceEstimate(payload) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Could not calculate estimate.');
+  }
+  return data;
+}
+
+/** Lab-only explicit Peddle quote (same payload as grace-estimate). */
+export async function postG2gLabExternalQuote(payload) {
+  if (!G2G_STAGING) {
+    throw new Error('Peddle lab quote is only available on the staging site.');
+  }
+  const res = await fetch(`${apiBase()}/public/g2g-lab/external-quote`, {
+    method: 'POST',
+    headers: g2gJsonHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not fetch external quote.');
   }
   return data;
 }

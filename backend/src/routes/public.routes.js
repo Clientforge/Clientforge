@@ -4,6 +4,8 @@ const path = require('path');
 const multer = require('multer');
 const config = require('../config');
 const { computeGraceEstimate } = require('../services/gracePricingV1.service');
+const { computeG2gLabExternalQuote } = require('../services/g2gLabExternalQuote.service');
+const { peddleEnabled } = require('../services/peddle/peddlePlaywright.service');
 const {
   processSellIntent,
   SellIntentError,
@@ -222,6 +224,39 @@ router.post('/grace-estimate', async (req, res) => {
   } catch (err) {
     const msg = err.message || 'Estimate failed.';
     return res.status(400).json({ error: msg });
+  }
+});
+
+/**
+ * G2G lab only — Playwright Peddle quote (requires X-G2G-Staging: 1 + G2G_LAB_PEDDLE_ENABLED).
+ */
+router.post('/g2g-lab/external-quote', async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (!isG2gStagingRequest(req)) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (!peddleEnabled()) {
+    return res.status(503).json({
+      error: 'Peddle lab quotes are disabled. Set G2G_LAB_PEDDLE_ENABLED=true on the server.',
+    });
+  }
+  try {
+    const out = await computeG2gLabExternalQuote(req.body);
+    const logInput = { ...req.body };
+    const sessionId =
+      logInput.sessionId != null ? String(logInput.sessionId).slice(0, 80) : null;
+    delete logInput.sessionId;
+    recordGraceEstimateSnapshot({
+      source: 'api_peddle_lab',
+      sessionId,
+      input: logInput,
+      result: out,
+    }).catch((e) => console.error('[g2g-estimate-snapshot]', e.message));
+    return res.json(out);
+  } catch (err) {
+    const status = err.statusCode || (err.code === 'PEDDLE_NO_OFFER' ? 502 : 400);
+    console.error('[public/g2g-lab/external-quote]', err.message);
+    return res.status(status).json({ error: err.message || 'External quote failed.' });
   }
 });
 

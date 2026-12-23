@@ -52,7 +52,7 @@ export default function G2GLayout() {
       <div className="g2g-shell">
         {G2G_STAGING ? (
           <div className="g2g-staging-banner" role="status">
-            Staging lab — offers and leads are for testing only. Team texts and emails are disabled.
+            Staging lab — Peddle Playwright pricing test. Team texts and emails are disabled.
           </div>
         ) : null}
         {!embedded ? (

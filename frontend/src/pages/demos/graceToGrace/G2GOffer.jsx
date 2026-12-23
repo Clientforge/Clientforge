@@ -20,6 +20,7 @@ import {
   postG2gLeadStart,
   postG2gNotifyEstimate,
 } from './graceEstimateApi';
+import { G2G_USE_PEDDLE } from './g2gBase';
 import { getOrCreateG2gSessionId } from './g2gSession';
 import { loadG2gContact, saveG2gContact } from './g2gContactStorage';
 import { saveG2gSeoLocationSlug } from './g2gSeoStorage';
@@ -1588,7 +1589,7 @@ export default function G2GOffer() {
               >
                 {isLastWizardStep
                   ? submitting
-                    ? 'Calculating…'
+                    ? (G2G_USE_PEDDLE ? 'Getting market offer…' : 'Calculating…')
                     : 'See what your car is worth'
                   : 'Next'}
               </button>
@@ -1697,7 +1698,9 @@ export default function G2GOffer() {
                   disabled={contactBusy || submitting}
                   onClick={handleContactSubmit}
                 >
-                  {contactBusy || submitting ? 'Calculating…' : 'Show my estimate'}
+                  {contactBusy || submitting
+                    ? (G2G_USE_PEDDLE ? 'Getting market offer…' : 'Calculating…')
+                    : 'Show my estimate'}
                 </button>
               </div>
             </div>

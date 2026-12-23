@@ -31,6 +31,33 @@ Production deploy (`backend npm run build` / Docker) includes `dist-g2g-lab` alo
 
 Leads and snapshots still write to the same database (filter by metadata / source in reports).
 
+## Playwright / Peddle quotes (lab only)
+
+The lab build sets `VITE_G2G_USE_PEDDLE=true`, so **See what your car is worth** calls:
+
+`POST /api/v1/public/g2g-lab/external-quote` (requires `X-G2G-Staging: 1`)
+
+Production **cash4junkcar.net** still uses valuation bands via `/public/grace-estimate`.
+
+### Render env
+
+```bash
+G2G_LAB_PEDDLE_ENABLED=true
+G2G_PEDDLE_MARGIN_PCT=0.08
+# Optional until flow is stable:
+G2G_PEDDLE_MOCK_AMOUNT_USD=425
+G2G_LAB_PEDDLE_FALLBACK_BANDS=true
+```
+
+Docker production image uses the **Playwright** base image so Chromium is available.
+
+### Local probe
+
+```bash
+cd backend
+G2G_LAB_PEDDLE_ENABLED=true npm run probe:peddle -- --ymm --year=2008 --make=Toyota --model=Camry --zip=30253 --mileage=150000
+```
+
 ## Local dev
 
 ```bash

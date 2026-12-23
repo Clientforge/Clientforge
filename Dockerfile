@@ -27,8 +27,8 @@ RUN npm ci
 COPY amy-app/ .
 RUN npm run build
 
-# Stage 4: Production server
-FROM node:20-alpine AS production
+# Stage 4: Production server (Playwright/Chromium for G2G lab Peddle quotes)
+FROM mcr.microsoft.com/playwright:v1.49.1-jammy AS production
 WORKDIR /app
 
 # Copy backend
@@ -51,9 +51,10 @@ COPY landing/ ./landing/
 RUN mkdir -p /app/backend/uploads/g2g
 
 # Non-root user for security
-RUN addgroup -g 1001 -S appuser && adduser -S appuser -u 1001 \
+RUN groupadd -g 1001 appuser && useradd -u 1001 -g appuser -m appuser \
   && chown -R appuser:appuser /app/backend/uploads
 USER appuser
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 EXPOSE 3000
 
