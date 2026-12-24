@@ -1,3 +1,5 @@
+const { defaultPeddleAnswers } = require('./peddleAnswerCatalog');
+
 /** Map Grace estimate body → Peddle Playwright runner input. */
 function mapGraceBodyToPeddleInput(body) {
   const zip = String(body.zip || '').replace(/\D/g, '').slice(0, 5);
@@ -16,6 +18,22 @@ function mapGraceBodyToPeddleInput(body) {
   const battery = String(assessment.battery || '').toLowerCase();
   const preferYesCondition = !/does_not_start|no_start/.test(startDrive) && !/missing|no/.test(battery);
 
+  const peddleAnswers =
+    body.peddleAnswers && typeof body.peddleAnswers === 'object'
+      ? defaultPeddleAnswers(body.peddleAnswers)
+      : defaultPeddleAnswers({
+          battery: /missing|no/.test(battery) ? 'no' : 'yes',
+          hasKey: /no/.test(String(assessment.key || '').toLowerCase()) ? 'no' : 'yes',
+          drivability: /does_not_start|no_start/.test(startDrive)
+            ? 'does_not_start'
+            : /starts_not/.test(startDrive)
+              ? 'starts'
+              : 'drives',
+          catalyticPresent: /missing/.test(String(assessment.catalytic || '').toLowerCase()) ? 'no' : 'yes',
+          exteriorGood: /rust|damage/.test(String(assessment.exterior || '').toLowerCase()) ? 'no' : 'yes',
+          fallbackYesNo: preferYesCondition ? 'yes' : 'no',
+        });
+
   return {
     entryMode,
     vin: entryMode === 'vin' ? vin : undefined,
@@ -27,6 +45,7 @@ function mapGraceBodyToPeddleInput(body) {
     titleStatus,
     tireMode,
     preferYesCondition,
+    peddleAnswers,
   };
 }
 

@@ -12,6 +12,7 @@ process.env.G2G_LAB_PEDDLE_ENABLED = process.env.G2G_LAB_PEDDLE_ENABLED || 'true
 
 const { fetchPeddleRawQuote } = require('../src/services/peddle/peddlePlaywright.service');
 const { applyPeddleMargin } = require('../src/services/peddle/peddleMargin.service');
+const { defaultPeddleAnswers } = require('../src/services/peddle/peddleAnswerCatalog');
 
 function parseArgs(argv) {
   const flags = {};
@@ -32,6 +33,7 @@ async function main() {
     titleStatus: 'clean',
     tireMode: 'good',
     preferYesCondition: true,
+    peddleAnswers: defaultPeddleAnswers(),
   };
   if (flags.vin !== undefined || flags['entry=vinn']) {
     input.entryMode = 'vin';

@@ -56,7 +56,11 @@ Docker production image uses the **Playwright** base image so Chromium is availa
 ```bash
 cd backend
 G2G_LAB_PEDDLE_ENABLED=true npm run probe:peddle -- --ymm --year=2008 --make=Toyota --model=Camry --zip=30253 --mileage=150000
+# If YMM Next stays disabled (headless autocomplete), run headed:
+G2G_LAB_PEDDLE_ENABLED=true PEDDLE_HEADED=true PEDDLE_DEBUG=true npm run probe:peddle -- ...
 ```
+
+Lab quote UI uses a **short Peddle-aligned wizard** (ownership, wheels, condition) and sends `peddleAnswers` on `external-quote` for 1:1 Playwright radio selection (`HAS_WORKING_BATTERY_CONDITION_TYPE`, etc.).
 
 ## Local dev
 
