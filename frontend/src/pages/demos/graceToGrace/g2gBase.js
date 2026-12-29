@@ -1,9 +1,12 @@
 /** True for /g2g-lab/ staging build — sends staging API headers, shows lab banner. */
 export const G2G_STAGING = String(import.meta.env.VITE_G2G_STAGING || '').toLowerCase() === 'true';
 
-/** Lab build requests Playwright Peddle quote API instead of valuation bands. */
+/** Lab build requests external quote API (TCJ / Playwright) instead of valuation bands only. */
 export const G2G_USE_PEDDLE =
   G2G_STAGING && String(import.meta.env.VITE_G2G_USE_PEDDLE || '').toLowerCase() === 'true';
+
+/** Staging lab shows customer-facing dollar range when external quote returns numbers. */
+export const G2G_SHOW_LAB_OFFER_PRICE = G2G_USE_PEDDLE;
 
 /** Route prefix for G2G demo links. Root build sets VITE_G2G_BASE=/ */
 export const G2G_BASE = (() => {

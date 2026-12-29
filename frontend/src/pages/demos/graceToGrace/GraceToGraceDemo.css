@@ -673,6 +673,12 @@ a.g2g-logo:focus-visible {
   margin: 0 0 0.35rem;
 }
 
+.g2g-offer-pricing__point {
+  font-size: 1rem;
+  color: var(--g2g-muted);
+  margin: 0;
+}
+
 .g2g-estimate-note {
   margin: 0 0 1rem;
   font-size: 0.9rem;

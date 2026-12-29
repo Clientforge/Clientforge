@@ -20,7 +20,7 @@ import {
   postG2gLeadStart,
   postG2gNotifyEstimate,
 } from './graceEstimateApi';
-import { G2G_USE_PEDDLE } from './g2gBase';
+import { G2G_SHOW_LAB_OFFER_PRICE, G2G_USE_PEDDLE } from './g2gBase';
 import { getOrCreateG2gSessionId } from './g2gSession';
 import { loadG2gContact, saveG2gContact } from './g2gContactStorage';
 import { saveG2gSeoLocationSlug } from './g2gSeoStorage';
@@ -41,9 +41,32 @@ import {
   formatPointOffer,
   formatPointOfferUsd,
   getDisplayRangeLoHi,
+  hasDisplayableOffer,
 } from './displayOffer';
+import OfferPricingDisplay from './OfferPricingDisplay';
 import G2gPhotoUploadPanel from './G2gPhotoUploadPanel';
 import { pickRandomReviewMessage } from './reviewMessages';
+
+function labOfferSubtitle(result) {
+  if (!result?.meta) return 'Staging lab estimate — not a guaranteed final offer.';
+  if (result.meta.externalFallback) {
+    return 'External quoter was unavailable; showing an internal estimate range for this lab test.';
+  }
+  if (result.meta.labProvider === 'tcj' || result.meta.estimator === 'tcj_playwright') {
+    return 'Instant quote from The Clunker Junker (staging lab). Amount may change after review.';
+  }
+  if (result.meta.labProvider === 'peddle' || result.meta.estimator === 'peddle_playwright') {
+    return 'Instant quote from Peddle (staging lab). Amount may change after review.';
+  }
+  return 'Staging lab market estimate — not a guaranteed final offer.';
+}
+
+function reviewMessageAfterEstimate(range) {
+  if (G2G_SHOW_LAB_OFFER_PRICE && hasDisplayableOffer(range)) {
+    return labOfferSubtitle(range);
+  }
+  return pickRandomReviewMessage();
+}
 import G2GHeroVehicleForm from './G2GHeroVehicleForm';
 import { useG2gEmbed } from './useG2gEmbed';
 import {
@@ -619,7 +642,7 @@ export default function G2GOffer() {
         },
       });
       setResult(range);
-      setReviewMessage(pickRandomReviewMessage());
+      setReviewMessage(reviewMessageAfterEstimate(range));
       setShowLeadGate(false);
       if (activeContact) {
         const manualReviewRequired = Boolean(range?.meta?.noEstimate);
@@ -1085,6 +1108,8 @@ export default function G2GOffer() {
   };
 
   const showResultActions = Boolean(result);
+  const showLabPrice =
+    G2G_SHOW_LAB_OFFER_PRICE && result && hasDisplayableOffer(result);
 
   const buildVehicleSnapshot = () => {
     const makeFinal =
@@ -1885,10 +1910,22 @@ export default function G2GOffer() {
 
       {showResultActions ? (
         <div className="g2g-result">
-          <h2>We&apos;re ready to help with your vehicle</h2>
-          <div className="g2g-alert g2g-alert--info g2g-mt" role="status">
-            <p className="g2g-no-estimate-copy">{reviewMessage}</p>
-          </div>
+          <h2>{showLabPrice ? 'Your estimated offer' : "We're ready to help with your vehicle"}</h2>
+          {showLabPrice ? (
+            <div className="g2g-mt" role="status">
+              <OfferPricingDisplay result={result} />
+              {formatPointOffer(result) ? (
+                <p className="g2g-offer-pricing__point g2g-mt">
+                  Typical offer: <strong>{formatPointOffer(result)}</strong>
+                </p>
+              ) : null}
+              <p className="g2g-field-hint g2g-mt">{reviewMessage}</p>
+            </div>
+          ) : (
+            <div className="g2g-alert g2g-alert--info g2g-mt" role="status">
+              <p className="g2g-no-estimate-copy">{reviewMessage}</p>
+            </div>
+          )}
           <div className="g2g-exact-offer-step">
             <h3 className="g2g-exact-offer-step__title">Upload your vehicle photos (optional)</h3>
             <p className="g2g-exact-offer-step__hint">

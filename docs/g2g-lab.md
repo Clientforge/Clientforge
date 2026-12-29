@@ -77,6 +77,8 @@ G2G_LAB_PEDDLE_AGENT=true npm run probe:peddle -- --ymm ...
 
 Lab quote UI uses a **short condition wizard** and sends `peddleAnswers` on `external-quote`; TCJ maps those fields to `/claims/:id/condition`, Peddle selects instant-offer radios.
 
+The **lab build** shows the returned **estimated dollar range** on the result step (`G2G_SHOW_LAB_OFFER_PRICE`). Production `dist-g2g-public` still uses the manual-review copy with no public price.
+
 ## Local dev
 
 ```bash
