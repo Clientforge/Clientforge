@@ -65,9 +65,9 @@ export function buildPeddleAnswersPayload(state) {
 
   const title = String(titleStatus || 'clean').toLowerCase();
   let titleRadio = 'CLEAN_OWNERSHIP_TITLE_TYPE';
-  if (title === 'salvage' || title === 'rebuilt') {
+  if (title === 'salvage' || title === 'rebuilt' || title === 'parts_only') {
     titleRadio = 'SALVAGE_OR_REBUILT_OWNERSHIP_TITLE_TYPE';
-  } else if (title === 'missing' || title === 'no_title') {
+  } else if (title === 'missing' || title === 'no_title' || title === 'missing_unknown') {
     titleRadio = 'MISSING_OWNERSHIP_TITLE_TYPE';
   }
 

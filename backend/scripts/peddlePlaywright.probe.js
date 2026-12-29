@@ -9,6 +9,10 @@
 require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
 
 process.env.G2G_LAB_PEDDLE_ENABLED = process.env.G2G_LAB_PEDDLE_ENABLED || 'true';
+/** Probe runs are for manual debugging — show Chromium unless explicitly headless. */
+if (String(process.env.PEDDLE_HEADLESS || '').toLowerCase() !== 'true') {
+  process.env.PEDDLE_HEADED = 'true';
+}
 
 const { fetchPeddleRawQuote } = require('../src/services/peddle/peddlePlaywright.service');
 const { applyPeddleMargin } = require('../src/services/peddle/peddleMargin.service');
@@ -53,6 +57,7 @@ async function main() {
     durationMs: Date.now() - started,
     peddle: raw,
     customer: estimate,
+    viaAgent: Boolean(raw.viaAgent),
   }, null, 2));
 }
 

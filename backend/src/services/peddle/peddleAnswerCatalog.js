@@ -45,6 +45,14 @@ const PEDDLE_CONDITION_RADIO = {
     yes: 'NO_CONDITION_AIRBAGS_DEPLOYED_TYPE',
     no: 'YES_CONDITION_AIRBAGS_DEPLOYED_TYPE',
   },
+  panelsAttached: {
+    yes: 'NO_CONDITION_HAS_LOOSE_OR_MISSING_PANELS_TYPE',
+    no: 'YES_CONDITION_HAS_LOOSE_OR_MISSING_PANELS_TYPE',
+  },
+  floodFire: {
+    yes: 'YES_CONDITION_HAS_FLOOD_OR_FIRE_DAMAGE_TYPE',
+    no: 'NO_CONDITION_HAS_FLOOD_OR_FIRE_DAMAGE_TYPE',
+  },
 };
 
 const PEDDLE_OWNERSHIP_TITLE = {
@@ -82,6 +90,10 @@ function defaultPeddleAnswers(overrides = {}) {
     drivability: 'drives',
     catalyticPresent: 'yes',
     exteriorGood: 'yes',
+    panelsAttached: 'yes',
+    interiorGood: 'yes',
+    glassIntact: 'yes',
+    floodFire: 'no',
     fallbackYesNo: 'yes',
     ...overrides,
   };
@@ -112,38 +124,53 @@ function radioNameForHash(hash, answers) {
   if (/\bkey\b|have.*key/i.test(hash)) {
     return PEDDLE_CONDITION_RADIO.hasKey[normalizeYesNo(answers.hasKey) === 'yes' ? 'yes' : 'no'];
   }
-  if (/drivability|start|drive/i.test(hash)) {
-    const mode = answers.drivability || 'drives';
-    return (
-      PEDDLE_CONDITION_RADIO.drivability[mode]
-      || PEDDLE_CONDITION_RADIO.drivability.drives
-    );
+  if (/condition-starts|starts-question/i.test(hash) && !/drives-question|condition-drives/i.test(hash)) {
+    return null;
+  }
+  if (/condition-drives|drives-question/i.test(hash)) {
+    return null;
   }
   if (/catalytic/i.test(hash)) {
     return PEDDLE_CONDITION_RADIO.catalyticPresent[
       normalizeYesNo(answers.catalyticPresent) === 'yes' ? 'yes' : 'no'
     ];
   }
-  if (/exterior damage|body damage/i.test(hash) && !/multiple/i.test(hash)) {
+  if (/has-exterior-damage|exterior damage|body damage/i.test(hash) && !/panels/i.test(hash)) {
     return PEDDLE_CONDITION_RADIO.exteriorGood[
       normalizeYesNo(answers.exteriorGood) === 'yes' ? 'yes' : 'no'
     ];
   }
-  if (/glass/i.test(hash)) {
-    return PEDDLE_CONDITION_RADIO.glassIntact[
-      normalizeYesNo(answers.fallbackYesNo) === 'yes' ? 'yes' : 'no'
+  if (/loose-or-missing-panels/i.test(hash)) {
+    return PEDDLE_CONDITION_RADIO.panelsAttached[
+      normalizeYesNo(answers.panelsAttached) === 'yes' ? 'yes' : 'no'
     ];
   }
-  if (/interior/i.test(hash)) {
+  if (/glass/i.test(hash)) {
+    return PEDDLE_CONDITION_RADIO.glassIntact[
+      normalizeYesNo(answers.glassIntact || answers.fallbackYesNo) === 'yes' ? 'yes' : 'no'
+    ];
+  }
+  if (/has-interior-damage|interior/i.test(hash)) {
     return PEDDLE_CONDITION_RADIO.interiorGood[
-      normalizeYesNo(answers.fallbackYesNo) === 'yes' ? 'yes' : 'no'
+      normalizeYesNo(answers.interiorGood || answers.fallbackYesNo) === 'yes' ? 'yes' : 'no'
     ];
   }
   if (/engine/i.test(hash)) {
     return PEDDLE_CONDITION_RADIO.engineIntact.yes;
   }
   if (/airbag/i.test(hash)) {
-    return PEDDLE_CONDITION_RADIO.airbagsOk.yes;
+    const ok = normalizeYesNo(answers.fallbackYesNo) === 'yes';
+    return PEDDLE_CONDITION_RADIO.airbagsOk[ok ? 'yes' : 'no'];
+  }
+  if (/flood-or-fire/i.test(hash)) {
+    const noDamage = normalizeYesNo(answers.floodFire) === 'no';
+    return PEDDLE_CONDITION_RADIO.floodFire[noDamage ? 'no' : 'yes'];
+  }
+  if (/ownership-financial/i.test(hash)) {
+    return answers.ownershipFinancial;
+  }
+  if (/ownership-title/i.test(hash)) {
+    return answers.ownershipTitle;
   }
   return null;
 }

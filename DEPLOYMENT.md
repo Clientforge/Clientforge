@@ -132,6 +132,17 @@ Single **Web Service** + **PostgreSQL**. The API serves the built Vite apps (`fr
 
 **Render: Docker (alternative)** — If you use **Environment: Docker** instead of Node: set **Root Directory** to **empty** (repository root) so Render finds the root `Dockerfile`. The multi-stage `Dockerfile` builds **`frontend/`**, **`grace-to-grace-web/`**, and **`amy-app/`**, then runs migrations + the API. Do **not** set root to `backend` for Docker, or the build will look for `backend/Dockerfile` and fail.
 
+**G2G lab external quotes (`/g2g-lab/`)** — Use the root **Dockerfile** (or any image with Playwright Chromium). On the web service, set at least:
+
+```bash
+G2G_LAB_TCJ_ENABLED=true
+G2G_TCJ_MARGIN_PCT=0.08
+```
+
+Optional: `G2G_LAB_EXTERNAL_FALLBACK_BANDS=true`, `G2G_LAB_PEDDLE_ENABLED=true` (TCJ wins unless `G2G_LAB_EXTERNAL_QUOTE_PROVIDER=peddle`). See `docs/g2g-lab.md`.
+
+If you deploy with **Node** only (`rootDir: backend`), add Chromium to the build: `npm install && npx playwright install chromium && npm run build`.
+
 ---
 
 ## Post-Deployment Checklist

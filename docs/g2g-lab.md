@@ -1,6 +1,6 @@
 # G2G staging lab (`/g2g-lab/`)
 
-Duplicate of the Cash4JunkCar public funnel for experiments (e.g. Playwright / Peddle pricing) **without** touching **www.cash4junkcar.net**.
+Duplicate of the Cash4JunkCar public funnel for experiments (e.g. Playwright / [The Clunker Junker](https://theclunkerjunker.com/) or Peddle pricing) **without** touching **www.cash4junkcar.net**.
 
 ## URLs (ClientForge host)
 
@@ -31,7 +31,7 @@ Production deploy (`backend npm run build` / Docker) includes `dist-g2g-lab` alo
 
 Leads and snapshots still write to the same database (filter by metadata / source in reports).
 
-## Playwright / Peddle quotes (lab only)
+## Playwright external quotes (lab only)
 
 The lab build sets `VITE_G2G_USE_PEDDLE=true`, so **See what your car is worth** calls:
 
@@ -39,14 +39,22 @@ The lab build sets `VITE_G2G_USE_PEDDLE=true`, so **See what your car is worth**
 
 Production **cash4junkcar.net** still uses valuation bands via `/public/grace-estimate`.
 
+**Provider:** enable `G2G_LAB_TCJ_ENABLED=true` (recommended) and/or `G2G_LAB_PEDDLE_ENABLED=true`. If both are on, **TCJ wins** unless `G2G_LAB_EXTERNAL_QUOTE_PROVIDER=peddle`.
+
+TCJ uses in-browser `fetch` to `https://theclunkerjunker.com/api/sell/v1` (create claim → condition → pricing poll). Peddle drives `sell.peddle.com` (scripted and/or AI agent).
+
 ### Render env
 
 ```bash
-G2G_LAB_PEDDLE_ENABLED=true
-G2G_PEDDLE_MARGIN_PCT=0.08
+G2G_LAB_TCJ_ENABLED=true
+G2G_TCJ_MARGIN_PCT=0.08
 # Optional until flow is stable:
-G2G_PEDDLE_MOCK_AMOUNT_USD=425
-G2G_LAB_PEDDLE_FALLBACK_BANDS=true
+G2G_TCJ_MOCK_AMOUNT_USD=425
+G2G_LAB_EXTERNAL_FALLBACK_BANDS=true
+
+# Legacy Peddle path (optional):
+# G2G_LAB_PEDDLE_ENABLED=true
+# G2G_PEDDLE_MARGIN_PCT=0.08
 ```
 
 Docker production image uses the **Playwright** base image so Chromium is available.
@@ -55,12 +63,17 @@ Docker production image uses the **Playwright** base image so Chromium is availa
 
 ```bash
 cd backend
-G2G_LAB_PEDDLE_ENABLED=true npm run probe:peddle -- --ymm --year=2008 --make=Toyota --model=Camry --zip=30253 --mileage=150000
-# If YMM Next stays disabled (headless autocomplete), run headed:
-G2G_LAB_PEDDLE_ENABLED=true PEDDLE_HEADED=true PEDDLE_DEBUG=true npm run probe:peddle -- ...
+# TCJ (headed Chromium):
+npm run probe:tcj -- --ymm --year=2008 --make=Toyota --model=Camry --zip=30228 --mileage=150000
+# CI: TCJ_HEADLESS=true npm run probe:tcj -- ...
+
+# Peddle:
+npm run probe:peddle -- --ymm --year=2008 --make=Toyota --model=Camry --zip=30253 --mileage=150000
+# AI browser agent (requires OPENAI_API_KEY):
+G2G_LAB_PEDDLE_AGENT=true npm run probe:peddle -- --ymm ...
 ```
 
-Lab quote UI uses a **short Peddle-aligned wizard** (ownership, wheels, condition) and sends `peddleAnswers` on `external-quote` for 1:1 Playwright radio selection (`HAS_WORKING_BATTERY_CONDITION_TYPE`, etc.).
+Lab quote UI uses a **short condition wizard** and sends `peddleAnswers` on `external-quote`; TCJ maps those fields to `/claims/:id/condition`, Peddle selects instant-offer radios.
 
 ## Local dev
 

@@ -27,7 +27,7 @@ RUN npm ci
 COPY amy-app/ .
 RUN npm run build
 
-# Stage 4: Production server (Playwright/Chromium for G2G lab Peddle quotes)
+# Stage 4: Production server (Playwright/Chromium for G2G lab TCJ/Peddle quotes)
 FROM mcr.microsoft.com/playwright:v1.49.1-jammy AS production
 WORKDIR /app
 

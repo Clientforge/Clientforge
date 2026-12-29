@@ -4,8 +4,11 @@ const path = require('path');
 const multer = require('multer');
 const config = require('../config');
 const { computeGraceEstimate } = require('../services/gracePricingV1.service');
-const { computeG2gLabExternalQuote } = require('../services/g2gLabExternalQuote.service');
-const { peddleEnabled } = require('../services/peddle/peddlePlaywright.service');
+const {
+  computeG2gLabExternalQuote,
+  labExternalQuoteEnabled,
+  labExternalQuoteProvider,
+} = require('../services/g2gLabExternalQuote.service');
 const {
   processSellIntent,
   SellIntentError,
@@ -228,18 +231,20 @@ router.post('/grace-estimate', async (req, res) => {
 });
 
 /**
- * G2G lab only — Playwright Peddle quote (requires X-G2G-Staging: 1 + G2G_LAB_PEDDLE_ENABLED).
+ * G2G lab only — Playwright external quote (TCJ or Peddle; requires X-G2G-Staging: 1).
  */
 router.post('/g2g-lab/external-quote', async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (!isG2gStagingRequest(req)) {
     return res.status(404).json({ error: 'Not found' });
   }
-  if (!peddleEnabled()) {
+  if (!labExternalQuoteEnabled()) {
     return res.status(503).json({
-      error: 'Peddle lab quotes are disabled. Set G2G_LAB_PEDDLE_ENABLED=true on the server.',
+      error:
+        'Lab external quotes are disabled. Set G2G_LAB_TCJ_ENABLED=true and/or G2G_LAB_PEDDLE_ENABLED=true.',
     });
   }
+  const provider = labExternalQuoteProvider();
   try {
     const out = await computeG2gLabExternalQuote(req.body);
     const logInput = { ...req.body };
@@ -247,14 +252,14 @@ router.post('/g2g-lab/external-quote', async (req, res) => {
       logInput.sessionId != null ? String(logInput.sessionId).slice(0, 80) : null;
     delete logInput.sessionId;
     recordGraceEstimateSnapshot({
-      source: 'api_peddle_lab',
+      source: provider === 'tcj' ? 'api_tcj_lab' : 'api_peddle_lab',
       sessionId,
       input: logInput,
       result: out,
     }).catch((e) => console.error('[g2g-estimate-snapshot]', e.message));
     return res.json(out);
   } catch (err) {
-    const status = err.statusCode || (err.code === 'PEDDLE_NO_OFFER' ? 502 : 400);
+    const status = err.statusCode || (err.code === 'PEDDLE_NO_OFFER' || err.code === 'TCJ_NO_OFFER' ? 502 : 400);
     console.error('[public/g2g-lab/external-quote]', err.message);
     return res.status(status).json({ error: err.message || 'External quote failed.' });
   }

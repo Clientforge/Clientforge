@@ -1,0 +1,47 @@
+{
+  "source": "Manual ground truth — 2008 Toyota Camry, Hampton GA (ZIP 30228), Dec 2025",
+  "offerSuccess": {
+    "pathPattern": "/instant-offer/{offerId}/presentation",
+    "exampleAmountUsd": 385
+  },
+  "steps": [
+    { "hash": "#vehicle-information-question", "topic": "vehicle" },
+    { "hash": "#vehicle-location-question", "topic": "location" },
+    { "hash": "#ownership-financials-question", "topic": "ownership_financial" },
+    { "hash": "#ownership-title-question", "topic": "ownership_title" },
+    { "hash": "#condition-wheels-question", "topic": "wheels" },
+    { "hash": "#condition-has-working-battery-question", "topic": "battery" },
+    { "hash": "#condition-has-key-question", "topic": "key" },
+    { "hash": "#condition-starts-question", "topic": "starts" },
+    { "hash": "#condition-drives-question", "topic": "drives" },
+    { "hash": "#condition-engine-question", "topic": "engine" },
+    { "hash": "#condition-mileage-question", "topic": "mileage" },
+    { "hash": "#condition-has-exterior-damage-question", "topic": "exterior" },
+    { "hash": "#condition-has-loose-or-missing-panels-question", "topic": "panels" },
+    { "hash": "#condition-has-glass-damage-question", "topic": "glass" },
+    { "hash": "#condition-catalytic-converter-question", "topic": "catalytic" },
+    { "hash": "#condition-airbags-deployed-question", "topic": "airbags" },
+    { "hash": "#condition-has-interior-damage-question", "topic": "interior" },
+    { "hash": "#condition-has-flood-or-fire-damage-question", "topic": "flood_fire" }
+  ],
+  "sidebarConditionOrder": [
+    "Wheels and tires",
+    "Battery",
+    "Key",
+    "Starts",
+    "Drives",
+    "Engine and transmission",
+    "Mileage",
+    "Exterior damage",
+    "Doors, bumpers, and panels",
+    "Mirrors, glass, and lights",
+    "Catalytic converter",
+    "Airbags",
+    "Interior condition",
+    "Flood or fire damage"
+  ],
+  "notes": [
+    "After flood/fire, URL becomes /instant-offer/{id}/presentation (no hash).",
+    "Prefer visible question text over hash when they disagree (legacy mileage/drives bug)."
+  ]
+}
