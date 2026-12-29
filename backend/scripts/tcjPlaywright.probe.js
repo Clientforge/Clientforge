@@ -46,6 +46,14 @@ async function main() {
     input.make = flags.make || 'Toyota';
     input.model = flags.model || 'Camry';
   }
+  input.sessionId = flags.sessionId || `probe-${Date.now()}`;
+  if (flags.email || flags.phone || flags.firstName) {
+    input.sellerContact = {
+      firstName: flags.firstName || 'Probe',
+      email: flags.email,
+      phone: flags.phone,
+    };
+  }
 
   const started = Date.now();
   const raw = await fetchTcjRawQuote(input);

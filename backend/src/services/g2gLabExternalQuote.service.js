@@ -58,6 +58,8 @@ async function computeG2gLabExternalQuote(body) {
         tcjClaimId: tcj.claimid,
         tcjMocked: Boolean(tcj.mocked),
         tcjStage: tcj.tcjStage,
+        tcjModel: tcj.tcjModel,
+        tcjContactSource: tcj.tcjContactSource,
         labProvider: 'tcj',
         quoteDurationMs: Date.now() - started,
         validatedYear: validated.year,

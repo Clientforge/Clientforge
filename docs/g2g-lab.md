@@ -41,7 +41,7 @@ Production **cash4junkcar.net** still uses valuation bands via `/public/grace-es
 
 **Provider:** enable `G2G_LAB_TCJ_ENABLED=true` (recommended) and/or `G2G_LAB_PEDDLE_ENABLED=true`. If both are on, **TCJ wins** unless `G2G_LAB_EXTERNAL_QUOTE_PROVIDER=peddle`.
 
-TCJ uses in-browser `fetch` to `https://theclunkerjunker.com/api/sell/v1` (create claim → condition → pricing poll). Peddle drives `sell.peddle.com` (scripted and/or AI agent).
+TCJ uses in-browser `fetch` to `https://theclunkerjunker.com/api/sell/v1` (create claim → condition → pricing poll). Contact is **per session** (`sessionId` → plus-address on `TCJ_LAB_CONTACT_EMAIL`) or the seller’s lead email/phone when provided. Models are normalized via TCJ `/lookups/models`. Peddle drives `sell.peddle.com` (scripted and/or AI agent).
 
 ### Render env
 
@@ -63,8 +63,10 @@ Docker production image uses the **Playwright** base image so Chromium is availa
 
 ```bash
 cd backend
-# TCJ (headed Chromium):
-npm run probe:tcj -- --ymm --year=2008 --make=Toyota --model=Camry --zip=30228 --mileage=150000
+# TCJ API quote (headed Chromium):
+npm run probe:tcj -- --year=2008 --make=Toyota --model=Camry --zip=30228 --mileage=150000
+# TCJ **seller UI** walkthrough (slow, pauses between steps + Inspector at end):
+npm run probe:tcj-ui -- --year=2008 --make=Toyota --model=Camry --zip=30228 --mileage=150000
 # CI: TCJ_HEADLESS=true npm run probe:tcj -- ...
 
 # Peddle:

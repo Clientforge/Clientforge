@@ -15,6 +15,7 @@
     "build": "npm run build:webapps",
     "probe:peddle": "PEDDLE_HEADED=true node scripts/peddlePlaywright.probe.js",
     "probe:tcj": "TCJ_HEADED=true node scripts/tcjPlaywright.probe.js",
+    "probe:tcj-ui": "TCJ_HEADED=true node scripts/tcjUiWalkthrough.probe.js",
     "build:valuation-bands": "node scripts/buildVehicleValuationBands.js",
     "migrate": "knex migrate:latest",
     "migrate:rollback": "knex migrate:rollback",

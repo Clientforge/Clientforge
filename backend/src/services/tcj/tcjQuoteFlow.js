@@ -1,39 +1,40 @@
 const crypto = require('crypto');
 const { mapPeddleInputToTcjCondition } = require('./tcjConditionMap');
+const { resolveTcjContact } = require('./tcjContact');
+const { resolveTcjModelName } = require('./tcjModelResolve');
 
 const TCJ_ORIGIN = 'https://theclunkerjunker.com';
 const TCJ_API_BASE = `${TCJ_ORIGIN}/api/sell/v1`;
 const OFFER_STAGES_READY = new Set(['offer_ready', 'offer_pending_review']);
 
-function labContactPayload() {
-  const email = (process.env.TCJ_LAB_CONTACT_EMAIL || 'g2g.lab.quote@mailinator.com').trim();
-  const phone = String(process.env.TCJ_LAB_CONTACT_PHONE || '4045550100').replace(/\D/g, '').slice(-10);
-  return {
-    first_name: 'G2G Lab',
-    email,
-    phone: phone.length === 10 ? phone : '4045550100',
-    preferences: { email: true, text: false, call: false },
-  };
-}
-
-function buildCreateClaimBody(input) {
+function buildCreateClaimBody(input, contact) {
   const year = Number(input.year);
   const vehicle = {
     year,
     make: String(input.make || '').trim(),
-    model: String(input.model || '').trim(),
+    model: String(input.tcjModel || input.model || '').trim(),
   };
   if (input.entryMode === 'vin' && input.vin) {
     vehicle.vin = String(input.vin).trim().toUpperCase();
   }
 
-  return {
+  const body = {
     client_token: crypto.randomUUID(),
     vehicle,
     zipcode: String(input.zip || '').replace(/\D/g, '').slice(0, 5),
     tos: true,
-    contact: labContactPayload(),
   };
+
+  if (String(process.env.TCJ_OMIT_CONTACT_ON_CREATE || '').toLowerCase() !== 'true') {
+    body.contact = {
+      first_name: contact.first_name,
+      email: contact.email,
+      phone: contact.phone,
+      preferences: contact.preferences,
+    };
+  }
+
+  return body;
 }
 
 function tcjErrorFromJson(json, fallbackMessage) {
@@ -51,6 +52,14 @@ function tcjErrorFromJson(json, fallbackMessage) {
     code: json?.code || 'TCJ_API_ERROR',
     message: json?.message || fallbackMessage,
   };
+}
+
+function friendlyTcjMessage(code, message) {
+  const c = String(code || '').toLowerCase();
+  if (c === 'login_required' || c === 'email_required' || /login code/i.test(message)) {
+    return 'External quote is temporarily unavailable for this session. Try again in a few minutes, or use a fresh browser session.';
+  }
+  return message;
 }
 
 async function tcjApi(page, method, path, body) {
@@ -81,7 +90,7 @@ async function tcjApi(page, method, path, body) {
 
   if (!result.ok) {
     const parsed = tcjErrorFromJson(result.json, `TCJ API ${method} ${path} failed (${result.status})`);
-    const err = new Error(parsed.message);
+    const err = new Error(friendlyTcjMessage(parsed.code, parsed.message));
     err.statusCode = result.status === 403 ? 502 : result.status >= 400 && result.status < 500 ? 400 : 502;
     const codeSlug = String(parsed.code || 'api_error').replace(/[^a-z0-9_]+/gi, '_');
     err.code = codeSlug.startsWith('TCJ_') ? codeSlug : `TCJ_${codeSlug.toUpperCase()}`;
@@ -110,11 +119,10 @@ function sleep(ms) {
   });
 }
 
-async function ensureContactIfNeeded(page, claim, claimid) {
+async function ensureContactIfNeeded(page, claim, claimid, contact) {
   const stage = claim?.stage;
   if (stage !== 'contact_required' && stage !== 'email_required') return claim;
 
-  const contact = labContactPayload();
   const updated = await tcjApi(page, 'PUT', `/claims/${claimid}/details`, {
     first_name: contact.first_name,
     email: contact.email,
@@ -125,7 +133,7 @@ async function ensureContactIfNeeded(page, claim, claimid) {
   return updated.claim || claim;
 }
 
-async function pollPricing(page, claimid, deadlineMs) {
+async function pollPricing(page, claimid, deadlineMs, contact) {
   const pollMs = Number(process.env.TCJ_PRICING_POLL_MS) || 2500;
   let lastClaim = null;
 
@@ -173,7 +181,7 @@ async function pollPricing(page, claimid, deadlineMs) {
       const usd = extractOfferUsd(refreshed);
       if (usd != null) return { claim: refreshed, rawAmountUsd: usd };
       if (OFFER_STAGES_READY.has(refreshed.stage) || refreshed.stage === 'contact_required') {
-        const afterContact = await ensureContactIfNeeded(page, refreshed, claimid);
+        const afterContact = await ensureContactIfNeeded(page, refreshed, claimid, contact);
         if (extractOfferUsd(afterContact)) {
           return { claim: afterContact, rawAmountUsd: extractOfferUsd(afterContact) };
         }
@@ -191,16 +199,24 @@ async function pollPricing(page, claimid, deadlineMs) {
 async function completeTcjQuote(page, input) {
   const timeoutMs = Number(process.env.TCJ_QUOTE_TIMEOUT_MS) || 120000;
   const deadlineMs = Date.now() + timeoutMs;
+  const contact = resolveTcjContact(input);
 
   const sellUrl = new URL(`${TCJ_ORIGIN}/sellers/sell/submit`);
-  if (input.year) sellUrl.searchParams.set('year', String(input.year));
-  if (input.make) sellUrl.searchParams.set('make', String(input.make));
-  if (input.model) sellUrl.searchParams.set('model', String(input.model));
-  if (input.zip) sellUrl.searchParams.set('zipcode', String(input.zip).slice(0, 5));
+  if (input.year) sellUrl.searchParams.set('y', String(input.year));
+  if (input.make) sellUrl.searchParams.set('mk', String(input.make));
+  if (input.model) sellUrl.searchParams.set('md', String(input.model));
 
   await page.goto(sellUrl.toString(), { waitUntil: 'domcontentloaded' });
 
-  const created = await tcjApi(page, 'POST', '/claims', buildCreateClaimBody(input));
+  const tcjModel = await resolveTcjModelName(
+    (method, path, body) => tcjApi(page, method, path, body),
+    input.year,
+    input.make,
+    input.model,
+  );
+  const flowInput = { ...input, tcjModel };
+
+  const created = await tcjApi(page, 'POST', '/claims', buildCreateClaimBody(flowInput, contact));
   let claim = created.claim;
   let claimid = claimIdFrom(created);
   if (!claimid) {
@@ -210,19 +226,21 @@ async function completeTcjQuote(page, input) {
     throw err;
   }
 
-  const condition = mapPeddleInputToTcjCondition(input);
+  const condition = mapPeddleInputToTcjCondition(flowInput);
   const conditionRes = await tcjApi(page, 'PUT', `/claims/${claimid}/condition`, condition);
   claim = conditionRes.claim || claim;
 
-  claim = await ensureContactIfNeeded(page, claim, claimid);
+  claim = await ensureContactIfNeeded(page, claim, claimid, contact);
 
-  const { claim: finalClaim, rawAmountUsd } = await pollPricing(page, claimid, deadlineMs);
+  const { claim: finalClaim, rawAmountUsd } = await pollPricing(page, claimid, deadlineMs, contact);
 
   return {
     rawAmountUsd,
     tcjUrl: `${TCJ_ORIGIN}/sellers/sell/offer/${claimid}`,
     claimid,
     tcjStage: finalClaim?.stage,
+    tcjContactSource: contact.source,
+    tcjModel,
   };
 }
 
@@ -230,4 +248,5 @@ module.exports = {
   completeTcjQuote,
   TCJ_ORIGIN,
   TCJ_API_BASE,
+  resolveTcjContact,
 };

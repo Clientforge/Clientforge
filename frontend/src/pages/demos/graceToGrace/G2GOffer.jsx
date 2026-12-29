@@ -593,6 +593,15 @@ export default function G2GOffer() {
         mileageMidpoint: String(mileageMiles),
         titleStatus,
         vin: normalizeVin(vin) || undefined,
+        ...(activeContact
+          ? {
+              sellerContact: {
+                firstName: activeContact.firstName,
+                email: activeContact.email,
+                phone: activeContact.phone,
+              },
+            }
+          : {}),
         ...(peddleAnswers ? { peddleAnswers } : {}),
         assessment: {
           startDrive,

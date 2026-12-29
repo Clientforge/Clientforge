@@ -34,6 +34,18 @@ function mapGraceBodyToPeddleInput(body) {
           fallbackYesNo: preferYesCondition ? 'yes' : 'no',
         });
 
+  let sellerContact;
+  if (body.sellerContact && typeof body.sellerContact === 'object') {
+    sellerContact = {
+      firstName: body.sellerContact.firstName != null ? String(body.sellerContact.firstName) : '',
+      email: body.sellerContact.email != null ? String(body.sellerContact.email) : '',
+      phone: body.sellerContact.phone != null ? String(body.sellerContact.phone) : '',
+    };
+  }
+
+  const sessionId =
+    body.sessionId != null ? String(body.sessionId).trim().slice(0, 80) : undefined;
+
   return {
     entryMode,
     vin: entryMode === 'vin' ? vin : undefined,
@@ -46,6 +58,8 @@ function mapGraceBodyToPeddleInput(body) {
     tireMode,
     preferYesCondition,
     peddleAnswers,
+    sellerContact,
+    sessionId,
   };
 }
 
