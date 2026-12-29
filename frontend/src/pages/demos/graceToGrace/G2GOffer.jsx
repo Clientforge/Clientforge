@@ -94,6 +94,23 @@ function hasYmmSearchParams(searchParams) {
   );
 }
 
+function safeDecodeUriComponent(value) {
+  try {
+    return decodeURIComponent(String(value || ''));
+  } catch {
+    return String(value || '').trim();
+  }
+}
+
+/** Stable key so YMM deep link re-applies when hero query changes (SPA navigation). */
+function ymmDeepLinkSignature(searchParams) {
+  const rawYear = searchParams.get('year')?.trim();
+  const rawMake = searchParams.get('make')?.trim();
+  const rawModel = searchParams.get('model')?.trim();
+  if (!rawYear || !rawMake || !rawModel) return '';
+  return `${rawYear}\0${rawMake}\0${rawModel}`;
+}
+
 const BODY_PANEL_KEYS_A = ['front', 'rear', 'left', 'right'];
 const BODY_PANEL_KEYS_B = ['engine', 'flood', 'fire'];
 
@@ -357,7 +374,7 @@ export default function G2GOffer() {
   const [searchParams] = useSearchParams();
   const { embedded, embedSearch } = useG2gEmbed();
   const vinDeepLinkApplied = useRef(false);
-  const ymmDeepLinkApplied = useRef(false);
+  const ymmDeepLinkKeyRef = useRef('');
 
   const [contact, setContact] = useState(() => loadG2gContact());
   const [leadFirstName, setLeadFirstName] = useState(() => loadG2gContact()?.firstName || '');
@@ -764,9 +781,51 @@ export default function G2GOffer() {
   const wizardTotalSteps = stepOrder.length;
   const isLastWizardStep = wizardStepIndex >= wizardTotalSteps - 1;
 
+  useEffect(() => {
+    if (stepOrder.length < 1) return;
+    setWizardStepIndex((i) => Math.min(Math.max(0, i), stepOrder.length - 1));
+  }, [stepOrder]);
+
+  const currentStepHasPanel = useMemo(() => {
+    if (!currentWizardStepId) return false;
+    if (currentWizardStepId === WIZARD_STEP_IDS.vehicle) {
+      return entryMode === 'vin' || entryMode === 'manual';
+    }
+    if (currentWizardStepId === WIZARD_STEP_IDS.location) return true;
+    if (G2G_USE_PEDDLE) {
+      return (
+        currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.ownership
+        || currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.wheels
+        || currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.condition
+      );
+    }
+    return (
+      currentWizardStepId === WIZARD_STEP_IDS.runs
+      || currentWizardStepId === WIZARD_STEP_IDS.startDrive
+      || currentWizardStepId === WIZARD_STEP_IDS.tires
+      || currentWizardStepId === WIZARD_STEP_IDS.parts
+      || currentWizardStepId === WIZARD_STEP_IDS.bodyA
+      || currentWizardStepId === WIZARD_STEP_IDS.bodyB
+    );
+  }, [currentWizardStepId, entryMode]);
+
+  useEffect(() => {
+    if (entryMode == null || showLeadGate || result || currentStepHasPanel) return;
+    setWizardStepIndex(0);
+    setWizardStepError('Step out of sync — showing the first question again.');
+  }, [entryMode, showLeadGate, result, currentStepHasPanel]);
+
   const scrollWizardStepIntoView = () => {
     requestAnimationFrame(() => {
       wizardStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const scrollLeadGateIntoView = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        leadGateRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     });
   };
 
@@ -788,6 +847,17 @@ export default function G2GOffer() {
 
   const showVinVehicleStep =
     entryMode === 'vin' && currentWizardStepId === WIZARD_STEP_IDS.vehicle;
+
+  const restartOfferWizard = () => {
+    ymmDeepLinkKeyRef.current = '';
+    setShowLeadGate(false);
+    setWizardStepError('');
+    setFormError('');
+    setResult(null);
+    setSkipVehicleStep(false);
+    setWizardStepIndex(0);
+    setEntryMode(null);
+  };
 
   const startVinPath = () => {
     setEntryMode('vin');
@@ -835,19 +905,20 @@ export default function G2GOffer() {
   }, [searchParams]);
 
   useEffect(() => {
-    const rawYear = searchParams.get('year');
-    const rawMake = searchParams.get('make');
-    const rawModel = searchParams.get('model');
-    if (!rawYear?.trim() || !rawMake?.trim() || !rawModel?.trim()) return undefined;
-    if (ymmDeepLinkApplied.current) return undefined;
-    ymmDeepLinkApplied.current = true;
+    const sig = ymmDeepLinkSignature(searchParams);
+    if (!sig) return undefined;
+    if (ymmDeepLinkKeyRef.current === sig) return undefined;
+    ymmDeepLinkKeyRef.current = sig;
 
-    const yearStr = coerceDecodedYear(rawYear.trim()) || rawYear.trim();
+    const [rawYear, rawMake, rawModel] = sig.split('\0');
+    const yearStr = coerceDecodedYear(rawYear) || rawYear;
     if (!yearStr) return undefined;
 
-    const canonicalMake = matchMakeToCatalog(decodeURIComponent(rawMake));
+    const decodedMake = safeDecodeUriComponent(rawMake);
+    const decodedModel = safeDecodeUriComponent(rawModel);
+    const canonicalMake = matchMakeToCatalog(decodedMake);
     const canonicalModel = canonicalMake
-      ? matchModelToCatalog(canonicalMake, decodeURIComponent(rawModel))
+      ? matchModelToCatalog(canonicalMake, decodedModel)
       : null;
 
     if (!canonicalMake || !canonicalModel) {
@@ -855,6 +926,7 @@ export default function G2GOffer() {
       setYear(yearStr);
       setSkipVehicleStep(false);
       setWizardStepIndex(0);
+      setWizardStepError('');
       return undefined;
     }
 
@@ -864,9 +936,15 @@ export default function G2GOffer() {
     setModelSelect(canonicalModel);
     setSkipVehicleStep(true);
     setWizardStepIndex(0);
+    setWizardStepError('');
     return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep link
   }, [searchParams]);
+
+  useLayoutEffect(() => {
+    if (entryMode == null || showLeadGate || result) return;
+    scrollWizardStepIntoView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scroll when step / mode changes
+  }, [entryMode, currentWizardStepId, showLeadGate, result]);
 
   const vinQueryFocusDone = useRef(false);
   useLayoutEffect(() => {
@@ -985,9 +1063,7 @@ export default function G2GOffer() {
         setLeadZip(zipClean);
       }
       setShowLeadGate(true);
-      requestAnimationFrame(() => {
-        leadGateRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      });
+      scrollLeadGateIntoView();
       return;
     }
 
@@ -1758,6 +1834,17 @@ export default function G2GOffer() {
               </div>
             </>
           ) : null}
+
+              {!currentStepHasPanel ? (
+                <div className="g2g-alert g2g-alert--error" role="alert">
+                  <p style={{ margin: '0 0 0.65rem' }}>
+                    This step didn&apos;t load correctly. Start the form again to continue.
+                  </p>
+                  <button type="button" className="g2g-btn g2g-btn--ghost" onClick={restartOfferWizard}>
+                    Start over
+                  </button>
+                </div>
+              ) : null}
 
             </div>
             {wizardStepError ? (
