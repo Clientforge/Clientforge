@@ -16,6 +16,13 @@ export const G2G_BASE = (() => {
   return '/demo/grace-to-grace';
 })();
 
+/** BrowserRouter basename when the lab SPA is served under a subpath (see vite.g2g-lab.config). */
+export const G2G_ROUTER_BASENAME = (() => {
+  const raw = import.meta.env.VITE_G2G_ROUTER_BASENAME;
+  if (!raw || raw === '/') return '';
+  return String(raw).replace(/\/$/, '');
+})();
+
 /** Path under the app router (leading slash). */
 export function g2gPath(...segments) {
   const tail = segments.filter(Boolean).join('/');
@@ -23,4 +30,17 @@ export function g2gPath(...segments) {
   if (!G2G_BASE) return `/${tail}`;
   if (!tail) return G2G_BASE;
   return `${G2G_BASE}/${tail}`;
+}
+
+/**
+ * Paths for React Router `Link`, `navigate`, and `Navigate`.
+ * When `VITE_G2G_ROUTER_BASENAME` is set, omit `G2G_BASE` so the basename is not doubled (e.g. /g2g-lab/g2g-lab).
+ */
+export function g2gRoutePath(...segments) {
+  const tail = segments.filter(Boolean).join('/');
+  if (G2G_ROUTER_BASENAME) {
+    if (!tail) return '/';
+    return `/${tail}`;
+  }
+  return g2gPath(...segments);
 }

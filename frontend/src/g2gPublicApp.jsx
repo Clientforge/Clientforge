@@ -5,7 +5,7 @@ import G2GLayout from './pages/demos/graceToGrace/G2GLayout';
 import G2GLocationHub from './pages/demos/graceToGrace/G2GLocationHub';
 import G2GLocationPage from './pages/demos/graceToGrace/G2GLocationPage';
 import G2GOffer from './pages/demos/graceToGrace/G2GOffer';
-import { g2gPath } from './pages/demos/graceToGrace/g2gBase';
+import { g2gRoutePath } from './pages/demos/graceToGrace/g2gBase';
 
 const routerBasename = import.meta.env.VITE_G2G_ROUTER_BASENAME;
 const basename =
@@ -21,7 +21,7 @@ export default function G2gPublicApp() {
           <Route path="cash-for-junk-cars/:slug" element={<G2GLocationPage />} />
           <Route path="offer" element={<G2GOffer />} />
           <Route path="contact" element={<G2GContact />} />
-          <Route path="*" element={<Navigate to={g2gPath()} replace />} />
+          <Route path="*" element={<Navigate to={g2gRoutePath()} replace />} />
         </Route>
       </Routes>
     </BrowserRouter>

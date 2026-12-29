@@ -1,4 +1,4 @@
-import { g2gPath } from './g2gBase';
+import { g2gRoutePath } from './g2gBase';
 
 function mergeSearch(base, embedSearch, extraQuery) {
   const params = new URLSearchParams();
@@ -18,13 +18,13 @@ function mergeSearch(base, embedSearch, extraQuery) {
 
 /** Path + optional ?embed=1 and extra query params. */
 export function g2gLinkPath(segment, embedSearch, extraQuery) {
-  const base = segment ? g2gPath(segment) : g2gPath();
+  const base = segment ? g2gRoutePath(segment) : g2gRoutePath();
   return mergeSearch(base, embedSearch, extraQuery);
 }
 
 /** Multi-segment path (e.g. cash-for-junk-cars / city slug) with embed query. */
 export function g2gLinkPathSegments(embedSearch, ...segments) {
   const clean = segments.filter((s) => s != null && s !== '');
-  const base = clean.length ? g2gPath(...clean) : g2gPath();
+  const base = clean.length ? g2gRoutePath(...clean) : g2gRoutePath();
   return mergeSearch(base, embedSearch, undefined);
 }

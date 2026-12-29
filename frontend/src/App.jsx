@@ -28,7 +28,7 @@ import G2GHome from './pages/demos/graceToGrace/G2GHome';
 import G2GOffer from './pages/demos/graceToGrace/G2GOffer';
 import G2GContact from './pages/demos/graceToGrace/G2GContact';
 import HomeRedirect from './components/HomeRedirect';
-import { G2G_BASE, g2gPath } from './pages/demos/graceToGrace/g2gBase';
+import { G2G_BASE, g2gRoutePath } from './pages/demos/graceToGrace/g2gBase';
 import FebesLayout from './pages/demos/febesHairConnections/FebesLayout';
 import FebesHome from './pages/demos/febesHairConnections/FebesHome';
 import FebesAbout from './pages/demos/febesHairConnections/FebesAbout';
@@ -55,7 +55,7 @@ export default function App() {
             <Route index element={<G2GHome />} />
             <Route path="offer" element={<G2GOffer />} />
             <Route path="contact" element={<G2GContact />} />
-            <Route path="*" element={<Navigate to={g2gPath()} replace />} />
+            <Route path="*" element={<Navigate to={g2gRoutePath()} replace />} />
           </Route>
 
           <Route path={`${FEBES_BASE}/*`} element={<FebesLayout />}>
