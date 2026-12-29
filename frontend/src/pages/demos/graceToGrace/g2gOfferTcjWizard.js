@@ -277,9 +277,10 @@ export function buildTcjAnswersPayload(state) {
 }
 
 export function tcjValidationComplete(state) {
-  const steps = buildTcjWizardStepOrder({ skipVehicleStep: false });
+  const steps = buildTcjWizardStepOrder({
+    skipVehicleStep: Boolean(state.skipVehicleStep),
+  });
   for (const stepId of steps) {
-    if (stepId === TCJ_WIZARD_STEP_IDS.vehicle && state.skipVehicleStep) continue;
     const err = validateTcjWizardStep(stepId, state);
     if (err) return err;
   }

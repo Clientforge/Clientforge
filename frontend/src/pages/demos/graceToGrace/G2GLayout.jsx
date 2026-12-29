@@ -5,6 +5,7 @@ import { BRAND } from './constants';
 import { G2G_STAGING } from './g2gBase';
 import { g2gLinkPath } from './g2gEmbedLink';
 import { useG2gEmbed } from './useG2gEmbed';
+import G2GRouteErrorBoundary from './G2GRouteErrorBoundary';
 
 function navClass({ isActive }) {
   return isActive ? 'g2g-nav--active' : '';
@@ -148,7 +149,9 @@ export default function G2GLayout() {
           </header>
         ) : null}
         <main className="g2g-main">
-          <Outlet />
+          <G2GRouteErrorBoundary>
+            <Outlet />
+          </G2GRouteErrorBoundary>
         </main>
       </div>
     </div>

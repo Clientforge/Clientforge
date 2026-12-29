@@ -1107,6 +1107,10 @@ a.g2g-logo:focus-visible {
     padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
   }
 
+  .g2g-demo-root.g2g-staging-mode .g2g-wizard-progress--sticky {
+    top: calc(3.15rem + var(--g2g-staging-banner-height, 0px));
+  }
+
   .g2g-wizard-progress--sticky {
     top: 3.15rem;
     z-index: 39;
@@ -1976,6 +1980,14 @@ a.g2g-nav-cta.g2g-nav--active {
   display: none;
 }
 
+.g2g-demo-root.g2g-staging-mode {
+  --g2g-staging-banner-height: 2.35rem;
+}
+
+.g2g-demo-root.g2g-staging-mode .g2g-header {
+  top: var(--g2g-staging-banner-height);
+}
+
 .g2g-staging-banner {
   position: sticky;
   top: 0;
@@ -1984,6 +1996,7 @@ a.g2g-nav-cta.g2g-nav--active {
   text-align: center;
   font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.35;
   color: #3d2208;
   background: #f5c542;
   border-bottom: 1px solid rgba(61, 34, 8, 0.15);

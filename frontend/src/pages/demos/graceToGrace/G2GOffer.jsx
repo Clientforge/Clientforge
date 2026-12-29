@@ -459,6 +459,9 @@ export default function G2GOffer() {
   const [zip, setZip] = useState('');
   const [titleStatus, setTitleStatus] = useState('clean');
   const [tcj, setTcj] = useState(initialTcjAnswers);
+  const [skipVehicleStep, setSkipVehicleStep] = useState(false);
+  const [wizardStepIndex, setWizardStepIndex] = useState(0);
+  const [wizardStepError, setWizardStepError] = useState('');
 
   const [vinStepAcknowledged, setVinStepAcknowledged] = useState(false);
   /** Set when decode succeeds; cleared when VIN no longer matches (user edits) or new path. */
@@ -773,10 +776,6 @@ export default function G2GOffer() {
     }
   };
 
-  const [skipVehicleStep, setSkipVehicleStep] = useState(false);
-  const [wizardStepIndex, setWizardStepIndex] = useState(0);
-  const [wizardStepError, setWizardStepError] = useState('');
-
   const stepOrder = useMemo(
     () =>
       G2G_USE_PEDDLE
@@ -891,7 +890,14 @@ export default function G2GOffer() {
   }, [entryMode, showLeadGate, result, currentStepHasPanel]);
 
   const scrollWizardStepIntoView = () => {
+    const preferNearest =
+      typeof window !== 'undefined'
+      && window.matchMedia('(max-width: 719px)').matches;
     requestAnimationFrame(() => {
+      if (preferNearest) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       wizardStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
@@ -1014,14 +1020,11 @@ export default function G2GOffer() {
     setSkipVehicleStep(true);
     setWizardStepIndex(0);
     setWizardStepError('');
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0 });
+    });
     return undefined;
   }, [searchParams]);
-
-  useLayoutEffect(() => {
-    if (entryMode == null || showLeadGate || result) return;
-    scrollWizardStepIntoView();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- scroll when step / mode changes
-  }, [entryMode, currentWizardStepId, showLeadGate, result]);
 
   const vinQueryFocusDone = useRef(false);
   useLayoutEffect(() => {
