@@ -46,6 +46,9 @@ function mapGraceBodyToPeddleInput(body) {
   const sessionId =
     body.sessionId != null ? String(body.sessionId).trim().slice(0, 80) : undefined;
 
+  const tcjAnswers =
+    body.tcjAnswers && typeof body.tcjAnswers === 'object' ? body.tcjAnswers : undefined;
+
   return {
     entryMode,
     vin: entryMode === 'vin' ? vin : undefined,
@@ -58,6 +61,7 @@ function mapGraceBodyToPeddleInput(body) {
     tireMode,
     preferYesCondition,
     peddleAnswers,
+    tcjAnswers,
     sellerContact,
     sessionId,
   };

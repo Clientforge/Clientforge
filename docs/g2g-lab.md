@@ -75,7 +75,7 @@ npm run probe:peddle -- --ymm --year=2008 --make=Toyota --model=Camry --zip=3025
 G2G_LAB_PEDDLE_AGENT=true npm run probe:peddle -- --ymm ...
 ```
 
-Lab quote UI uses a **short condition wizard** and sends `peddleAnswers` on `external-quote`; TCJ maps those fields to `/claims/:id/condition`, Peddle selects instant-offer radios.
+Lab quote UI uses a **TCJ-aligned condition wizard** (title, wheels + corners, mechanical + keys/parts, body/panels/glass + corners, final details) and sends `tcjAnswers` on `external-quote` → `PUT /claims/:id/condition`. Legacy `peddleAnswers` remain for older builds.
 
 The **lab build** shows the returned **estimated dollar range** on the result step (`G2G_SHOW_LAB_OFFER_PRICE`). Production `dist-g2g-public` still uses the manual-review copy with no public price.
 

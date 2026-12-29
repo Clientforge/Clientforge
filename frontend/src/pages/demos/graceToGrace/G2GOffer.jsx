@@ -76,15 +76,17 @@ import {
   validateWizardStep,
   isModelComplete,
 } from './g2gOfferWizard';
+import G2gTcjWizardPanels from './G2gTcjWizardPanels';
 import {
-  PEDDLE_WIZARD_STEP_IDS,
-  PEDDLE_WIZARD_STEP_LABELS,
-  PEDDLE_OWNERSHIP_FINANCIAL,
-  PEDDLE_OWNERSHIP_FINANCIAL_OPTIONS,
-  buildPeddleWizardStepOrder,
-  validatePeddleWizardStep,
-  buildPeddleAnswersPayload,
-} from './g2gOfferPeddleWizard';
+  TCJ_WIZARD_STEP_IDS,
+  TCJ_WIZARD_STEP_LABELS,
+  buildTcjWizardStepOrder,
+  validateTcjWizardStep,
+  buildTcjAnswersPayload,
+  initialTcjAnswers,
+  tcjValidationComplete,
+  TCJ_MECHANICAL,
+} from './g2gOfferTcjWizard';
 
 function hasYmmSearchParams(searchParams) {
   return Boolean(
@@ -456,9 +458,7 @@ export default function G2GOffer() {
   const [mileageOdometer, setMileageOdometer] = useState('');
   const [zip, setZip] = useState('');
   const [titleStatus, setTitleStatus] = useState('clean');
-  const [peddleOwnershipFinancial, setPeddleOwnershipFinancial] = useState(
-    PEDDLE_OWNERSHIP_FINANCIAL.outright,
-  );
+  const [tcj, setTcj] = useState(initialTcjAnswers);
 
   const [vinStepAcknowledged, setVinStepAcknowledged] = useState(false);
   /** Set when decode succeeds; cleared when VIN no longer matches (user edits) or new path. */
@@ -571,16 +571,35 @@ export default function G2GOffer() {
       return { error: 'Enter a 5-digit ZIP code.' };
     }
     if (G2G_USE_PEDDLE) {
-      if (
-        !peddleOwnershipFinancial
-        || battery == null
-        || key == null
-        || startDrive == null
-        || tireCondition == null
-        || exterior == null
-        || catalytic == null
-      ) {
-        return { error: 'Answer each condition question to get an estimate.' };
+      const tcjErr = tcjValidationComplete({
+        skipVehicleStep,
+        entryMode,
+        year,
+        makeSelect,
+        makeOther,
+        modelSelect,
+        modelOther,
+        vinStepAcknowledged,
+        zip,
+        mileageOdometer,
+        tcjTitle: tcj.title,
+        tcjWheels: tcj.wheels,
+        tcjTireCorners: tcj.tireCorners,
+        tcjMechanical: tcj.mechanical,
+        tcjKeys: tcj.keys,
+        tcjMissingParts: tcj.missingParts,
+        tcjBodyDamage: tcj.bodyDamage,
+        tcjBodyDamageCorners: tcj.bodyDamageCorners,
+        tcjPanels: tcj.panels,
+        tcjLoosePanelCorners: tcj.loosePanelCorners,
+        tcjGlass: tcj.glass,
+        tcjGlassCorners: tcj.glassCorners,
+        tcjInterior: tcj.interior,
+        tcjFloodFire: tcj.floodFire,
+        tcjConverter: tcj.converter,
+      });
+      if (tcjErr) {
+        return { error: tcjErr };
       }
     } else if (
       battery == null
@@ -607,19 +626,55 @@ export default function G2GOffer() {
     const { makeFinal, modelFinal, mileageMiles } = validation;
     const activeContact = contactSnapshot ?? contact;
     setSubmitting(true);
-    const drives = startDrive === START_DRIVE.does_not_start ? 'no' : 'yes';
-    const tireLegacy = legacyTireFieldsFromCondition(tireCondition);
+    const labStartDrive = G2G_USE_PEDDLE
+      ? (tcj.mechanical === TCJ_MECHANICAL.dead
+          ? START_DRIVE.does_not_start
+          : tcj.mechanical === TCJ_MECHANICAL.starts
+            ? START_DRIVE.starts_not_drives
+            : START_DRIVE.starts_drives)
+      : startDrive;
+    const labTireCondition = G2G_USE_PEDDLE
+      ? (tcj.wheels === 'removed'
+          ? TIRE_CONDITION.missing
+          : tcj.wheels === 'flat'
+            ? TIRE_CONDITION.flat
+            : TIRE_CONDITION.all_ok)
+      : tireCondition;
+    const labTitleStatus = G2G_USE_PEDDLE && tcj.title ? tcj.title : titleStatus;
+    const labCatalytic = G2G_USE_PEDDLE
+      ? (tcj.converter === 'missing' ? CATALYTIC.missing : CATALYTIC.present)
+      : catalytic;
+    const labExterior = G2G_USE_PEDDLE
+      ? (tcj.bodyDamage === 'damaged' ? EXTERIOR.rust_or_damage : EXTERIOR.no_major)
+      : exterior;
+    const labKey = G2G_USE_PEDDLE
+      ? (tcj.mechanical === TCJ_MECHANICAL.dead && tcj.keys === 'no' ? 'no' : 'yes')
+      : key;
+    const labBattery = G2G_USE_PEDDLE
+      ? (tcj.missingParts === 'battery' ? 'no' : 'yes')
+      : battery;
+
+    const drives = labStartDrive === START_DRIVE.does_not_start ? 'no' : 'yes';
+    const tireLegacy = legacyTireFieldsFromCondition(labTireCondition);
     try {
-      const peddleAnswers = G2G_USE_PEDDLE
-        ? buildPeddleAnswersPayload({
-            peddleOwnershipFinancial,
-            titleStatus,
-            tireCondition,
-            battery,
-            key,
-            startDrive,
-            catalytic,
-            exterior,
+      const tcjAnswers = G2G_USE_PEDDLE
+        ? buildTcjAnswersPayload({
+            tcjTitle: tcj.title,
+            tcjWheels: tcj.wheels,
+            tcjTireCorners: tcj.tireCorners,
+            tcjMechanical: tcj.mechanical,
+            tcjKeys: tcj.keys,
+            tcjMissingParts: tcj.missingParts,
+            tcjBodyDamage: tcj.bodyDamage,
+            tcjBodyDamageCorners: tcj.bodyDamageCorners,
+            tcjPanels: tcj.panels,
+            tcjLoosePanelCorners: tcj.loosePanelCorners,
+            tcjGlass: tcj.glass,
+            tcjGlassCorners: tcj.glassCorners,
+            tcjInterior: tcj.interior,
+            tcjFloodFire: tcj.floodFire,
+            tcjConverter: tcj.converter,
+            tcjComments: tcj.comments,
           })
         : undefined;
 
@@ -631,7 +686,7 @@ export default function G2GOffer() {
         bodyClass,
         zip: zip.trim().replace(/\D/g, '').slice(0, 5),
         mileageMidpoint: String(mileageMiles),
-        titleStatus,
+        titleStatus: labTitleStatus,
         vin: normalizeVin(vin) || undefined,
         ...(activeContact
           ? {
@@ -642,19 +697,21 @@ export default function G2GOffer() {
               },
             }
           : {}),
-        ...(peddleAnswers ? { peddleAnswers } : {}),
+        ...(tcjAnswers ? { tcjAnswers } : {}),
         assessment: {
-          startDrive,
+          startDrive: labStartDrive,
           drives,
-          battery,
-          key,
-          tireCondition,
+          battery: labBattery,
+          key: labKey,
+          tireCondition: labTireCondition,
           tiresInflated: tireLegacy.tiresInflated,
           tiresAttached: tireLegacy.tiresAttached,
-          exterior,
+          exterior: labExterior,
           exteriorComplete: G2G_USE_PEDDLE ? EXTERIOR_COMPLETE.all : exteriorComplete,
-          catalytic,
-          interior: G2G_USE_PEDDLE ? INTERIOR_QUALITY.clean : interiorQuality,
+          catalytic: labCatalytic,
+          interior: G2G_USE_PEDDLE
+            ? (tcj.interior === 'damaged' ? INTERIOR_QUALITY.damaged : INTERIOR_QUALITY.clean)
+            : interiorQuality,
           body: bodyDamage,
         },
       });
@@ -723,12 +780,12 @@ export default function G2GOffer() {
   const stepOrder = useMemo(
     () =>
       G2G_USE_PEDDLE
-        ? buildPeddleWizardStepOrder({ skipVehicleStep })
+        ? buildTcjWizardStepOrder({ skipVehicleStep })
         : buildWizardStepOrder({ skipVehicleStep }),
     [skipVehicleStep],
   );
 
-  const wizardStepLabels = G2G_USE_PEDDLE ? PEDDLE_WIZARD_STEP_LABELS : WIZARD_STEP_LABELS;
+  const wizardStepLabels = G2G_USE_PEDDLE ? TCJ_WIZARD_STEP_LABELS : WIZARD_STEP_LABELS;
 
   const wizardValidationState = useMemo(
     () => ({
@@ -741,7 +798,6 @@ export default function G2GOffer() {
       vinStepAcknowledged,
       zip,
       mileageOdometer,
-      peddleOwnershipFinancial,
       titleStatus,
       battery,
       key,
@@ -752,6 +808,21 @@ export default function G2GOffer() {
       catalytic,
       interiorQuality,
       bodyDamage,
+      tcjTitle: tcj.title,
+      tcjWheels: tcj.wheels,
+      tcjTireCorners: tcj.tireCorners,
+      tcjMechanical: tcj.mechanical,
+      tcjKeys: tcj.keys,
+      tcjMissingParts: tcj.missingParts,
+      tcjBodyDamage: tcj.bodyDamage,
+      tcjBodyDamageCorners: tcj.bodyDamageCorners,
+      tcjPanels: tcj.panels,
+      tcjLoosePanelCorners: tcj.loosePanelCorners,
+      tcjGlass: tcj.glass,
+      tcjGlassCorners: tcj.glassCorners,
+      tcjInterior: tcj.interior,
+      tcjFloodFire: tcj.floodFire,
+      tcjConverter: tcj.converter,
     }),
     [
       entryMode,
@@ -763,7 +834,6 @@ export default function G2GOffer() {
       vinStepAcknowledged,
       zip,
       mileageOdometer,
-      peddleOwnershipFinancial,
       titleStatus,
       battery,
       key,
@@ -774,6 +844,7 @@ export default function G2GOffer() {
       catalytic,
       interiorQuality,
       bodyDamage,
+      tcj,
     ],
   );
 
@@ -794,9 +865,13 @@ export default function G2GOffer() {
     if (currentWizardStepId === WIZARD_STEP_IDS.location) return true;
     if (G2G_USE_PEDDLE) {
       return (
-        currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.ownership
-        || currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.wheels
-        || currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.condition
+        currentWizardStepId === TCJ_WIZARD_STEP_IDS.title
+        || currentWizardStepId === TCJ_WIZARD_STEP_IDS.wheels
+        || currentWizardStepId === TCJ_WIZARD_STEP_IDS.mechanical
+        || currentWizardStepId === TCJ_WIZARD_STEP_IDS.bodyDamage
+        || currentWizardStepId === TCJ_WIZARD_STEP_IDS.panels
+        || currentWizardStepId === TCJ_WIZARD_STEP_IDS.glass
+        || currentWizardStepId === TCJ_WIZARD_STEP_IDS.finalDetails
       );
     }
     return (
@@ -857,6 +932,7 @@ export default function G2GOffer() {
     setSkipVehicleStep(false);
     setWizardStepIndex(0);
     setEntryMode(null);
+    setTcj(initialTcjAnswers());
   };
 
   const startVinPath = () => {
@@ -893,6 +969,7 @@ export default function G2GOffer() {
     setSkipVehicleStep(false);
     setWizardStepIndex(0);
     setWizardStepError('');
+    setTcj(initialTcjAnswers());
   };
 
   useEffect(() => {
@@ -992,6 +1069,7 @@ export default function G2GOffer() {
     setSkipVehicleStep(false);
     setWizardStepIndex(0);
     setWizardStepError('');
+    setTcj(initialTcjAnswers());
   };
 
   const handleDecode = async () => {
@@ -1169,7 +1247,7 @@ export default function G2GOffer() {
     setWizardStepError('');
     setFormError('');
     const err = G2G_USE_PEDDLE
-      ? validatePeddleWizardStep(currentWizardStepId, wizardValidationState)
+      ? validateTcjWizardStep(currentWizardStepId, wizardValidationState)
       : validateWizardStep(currentWizardStepId, wizardValidationState);
     if (err) {
       setWizardStepError(err);
@@ -1562,116 +1640,8 @@ export default function G2GOffer() {
             </>
           ) : null}
 
-          {G2G_USE_PEDDLE && currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.ownership ? (
-            <>
-              <div className="g2g-flow-block-title">Ownership</div>
-              <p className="g2g-form-section-hint g2g-wizard-step__lead">
-                These match the buyer&apos;s title questions — answers are sent directly to the live quote flow.
-              </p>
-              <div className="g2g-field">
-                <span className="g2g-toggle-label" id="g2g-peddle-fin-label">
-                  How is the vehicle owned?
-                </span>
-                <div className="g2g-radio-list" role="radiogroup" aria-labelledby="g2g-peddle-fin-label">
-                  {PEDDLE_OWNERSHIP_FINANCIAL_OPTIONS.map((o) => (
-                    <label key={o.id} className="g2g-radio-option">
-                      <input
-                        type="radio"
-                        name="peddleOwnershipFinancial"
-                        value={o.id}
-                        checked={peddleOwnershipFinancial === o.id}
-                        onChange={() => setPeddleOwnershipFinancial(o.id)}
-                      />
-                      <span>{o.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="g2g-field">
-                <label htmlFor="g2g-title-peddle">Title status</label>
-                <select
-                  id="g2g-title-peddle"
-                  name="titleStatus"
-                  value={titleStatus}
-                  onChange={(e) => setTitleStatus(e.target.value)}
-                >
-                  {TITLE_STATUS_OPTIONS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
-          ) : null}
-
-          {G2G_USE_PEDDLE && currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.wheels ? (
-            <>
-              <div className="g2g-flow-block-title">Wheels &amp; tires</div>
-              <TireConditionRow
-                value={tireCondition}
-                onChange={setTireCondition}
-                groupId="g2g-tires-peddle"
-              />
-            </>
-          ) : null}
-
-          {G2G_USE_PEDDLE && currentWizardStepId === PEDDLE_WIZARD_STEP_IDS.condition ? (
-            <>
-              <div className="g2g-flow-block-title">Condition</div>
-              <YesNoRow
-                label="Battery"
-                value={battery}
-                onChange={setBattery}
-                groupId="g2g-battery-peddle"
-                hint="Yes = installed and working."
-              />
-              <YesNoRow
-                label="Key availability"
-                value={key}
-                onChange={(v) => {
-                  setKey(v);
-                  if (v === 'no') {
-                    setStartDrive(START_DRIVE.does_not_start);
-                  } else if (v === 'yes') {
-                    setStartDrive(null);
-                  }
-                }}
-                groupId="g2g-key-peddle"
-                hint="Yes = you have the key."
-              />
-              <StartDriveRow
-                value={startDrive}
-                onChange={setStartDrive}
-                groupId="g2g-start-drive-peddle"
-                locked={key === 'no'}
-                lockHint={
-                  key === 'no'
-                    ? 'Without a key the vehicle can’t be started.'
-                    : undefined
-                }
-              />
-              <TwoOptionRow
-                label="Exterior condition"
-                value={exterior}
-                onChange={setExterior}
-                groupId="g2g-exterior-peddle"
-                leftValue={EXTERIOR.no_major}
-                rightValue={EXTERIOR.rust_or_damage}
-                leftLabel="No major rust or exterior damage"
-                rightLabel="Visible rust or exterior damage"
-              />
-              <TwoOptionRow
-                label="Catalytic converter"
-                value={catalytic}
-                onChange={setCatalytic}
-                groupId="g2g-cat-peddle"
-                leftValue={CATALYTIC.present}
-                rightValue={CATALYTIC.missing}
-                leftLabel="Present (attached)"
-                rightLabel="Missing"
-              />
-            </>
+          {G2G_USE_PEDDLE ? (
+            <G2gTcjWizardPanels stepId={currentWizardStepId} tcj={tcj} setTcj={setTcj} />
           ) : null}
 
           {!G2G_USE_PEDDLE && currentWizardStepId === WIZARD_STEP_IDS.runs ? (

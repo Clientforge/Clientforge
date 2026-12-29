@@ -1,20 +1,8 @@
-/** Map lab / Peddle-shaped runner input → TCJ PUT /claims/:id/condition body. */
+/** Map lab input → TCJ PUT /claims/:id/condition body. */
+
+const { buildTcjConditionBody, mileageThousands } = require('./tcjConditionCatalog');
 
 const TCJ_CORNERS = ['FL', 'FR', 'RL', 'RR'];
-
-function mileageThousands(mileageStr) {
-  const n = Number(String(mileageStr || '').replace(/\D/g, ''));
-  if (!Number.isFinite(n) || n < 1) return 150;
-  return Math.max(1, Math.round(n / 1000));
-}
-
-function mapTitleStatus(titleStatus) {
-  const s = String(titleStatus || 'clean').toLowerCase();
-  if (s === 'salvage' || s === 'rebuilt' || s === 'salvage_or_rebuilt') return 'salvage';
-  if (s === 'missing' || s === 'none') return 'none';
-  if (s === 'lien' || s === 'financed') return 'lien';
-  return 'clean';
-}
 
 function mapWheels(tireMode) {
   if (tireMode === 'flat') return 'flat';
@@ -29,8 +17,16 @@ function mapMechanical(peddleAnswers) {
   return 'drives';
 }
 
-/** @param {ReturnType<typeof import('../peddle/peddleInputMap').mapGraceBodyToPeddleInput>} input */
-function mapPeddleInputToTcjCondition(input) {
+function mapTitleStatus(titleStatus) {
+  const s = String(titleStatus || 'clean').toLowerCase();
+  if (s === 'salvage' || s === 'rebuilt' || s === 'salvage_or_rebuilt') return 'salvage';
+  if (s === 'missing' || s === 'none' || s === 'missing_unknown') return 'none';
+  if (s === 'lien' || s === 'financed' || s === 'lien_reported') return 'lien';
+  return 'clean';
+}
+
+/** Legacy Peddle-shaped answers when lab did not send tcjAnswers. */
+function mapLegacyPeddleToTcjCondition(input) {
   const answers = input.peddleAnswers || {};
   const wheels = mapWheels(input.tireMode);
   const mechanical = mapMechanical(answers);
@@ -70,6 +66,14 @@ function mapPeddleInputToTcjCondition(input) {
   }
 
   return condition;
+}
+
+/** @param {ReturnType<typeof import('../peddle/peddleInputMap').mapGraceBodyToPeddleInput>} input */
+function mapPeddleInputToTcjCondition(input) {
+  if (input.tcjAnswers && typeof input.tcjAnswers === 'object') {
+    return buildTcjConditionBody(input.tcjAnswers, input.mileage);
+  }
+  return mapLegacyPeddleToTcjCondition(input);
 }
 
 module.exports = {
