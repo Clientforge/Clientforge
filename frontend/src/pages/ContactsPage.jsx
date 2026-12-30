@@ -63,24 +63,39 @@ export default function ContactsPage() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const buildContactListParams = (page = 1, overrides = {}) => {
+  const appendContactFilterParams = (params, overrides = {}) => {
+    const q = overrides.search !== undefined ? overrides.search : search;
+    const tag = overrides.tag !== undefined ? overrides.tag : tagFilter;
+    const lastVisit = overrides.lastVisit !== undefined ? overrides.lastVisit : lastVisitFilter;
     const from = overrides.visitFrom !== undefined ? overrides.visitFrom : visitFromDate;
     const to = overrides.visitTo !== undefined ? overrides.visitTo : visitToDate;
-    const params = new URLSearchParams({ page, limit: 25 });
-    if (search) params.set('search', search);
-    if (tagFilter) params.set('tag', tagFilter);
+    const providers = overrides.providers !== undefined ? overrides.providers : providerFilters;
+    if (q) params.set('search', q);
+    if (tag) params.set('tag', tag);
     if (visitSchedule) {
-      providerFilters.forEach((name) => params.append('provider', name));
+      providers.forEach((name) => params.append('provider', name));
     }
-    if (lastVisitFilter) params.set('lastVisit', lastVisitFilter);
-    if (lastVisitFilter && lastVisitFilter !== 'none') {
+    if (lastVisit) params.set('lastVisit', lastVisit);
+    if (lastVisit && lastVisit !== 'none') {
       params.set('sortBy', 'last_visit_at');
     }
     if (visitSchedule) {
       if (from) params.set('visitFrom', from);
       if (to) params.set('visitTo', to);
     }
+  };
+
+  const buildContactListParams = (page = 1, overrides = {}) => {
+    const params = new URLSearchParams({ page, limit: 25 });
+    appendContactFilterParams(params, overrides);
     return params;
+  };
+
+  const buildContactStatsQuery = (overrides = {}) => {
+    const params = new URLSearchParams();
+    appendContactFilterParams(params, overrides);
+    params.delete('sortBy');
+    return params.toString();
   };
 
   const buildContactExportQuery = () => {
@@ -94,9 +109,11 @@ export default function ContactsPage() {
     setLoading(true);
     try {
       const params = buildContactListParams(page, overrides);
+      const statsQuery = buildContactStatsQuery(overrides);
+      const statsPath = statsQuery ? `/contacts/stats?${statsQuery}` : '/contacts/stats';
       const [data, statsData] = await Promise.all([
         api.get(`/contacts?${params}`),
-        api.get('/contacts/stats'),
+        api.get(statsPath),
       ]);
       setContacts(data.contacts);
       setPagination(data.pagination);
@@ -128,11 +145,6 @@ export default function ContactsPage() {
   const handleSearch = (e) => {
     e.preventDefault();
     loadContacts(1);
-  };
-
-  const handleFilterChange = (field, value) => {
-    if (field === 'tag') setTagFilter(value);
-    if (field === 'lastVisit') setLastVisitFilter(value);
   };
 
   const toggleProviderFilter = (name) => {
@@ -269,19 +281,25 @@ export default function ContactsPage() {
       <div className="stats-row">
         <div className="mini-stat">
           <span className="mini-stat-value">{stats.total || 0}</span>
-          <span className="mini-stat-label">Total Contacts</span>
+          <span className="mini-stat-label">
+            {stats.filtered ? 'Matching filters' : 'Total Contacts'}
+          </span>
         </div>
         <div className="mini-stat">
           <span className="mini-stat-value">{stats.active || 0}</span>
-          <span className="mini-stat-label">Active</span>
+          <span className="mini-stat-label">{stats.filtered ? 'Active (in view)' : 'Active'}</span>
         </div>
         <div className="mini-stat">
           <span className="mini-stat-value">{stats.unsubscribed || 0}</span>
-          <span className="mini-stat-label">Unsubscribed</span>
+          <span className="mini-stat-label">
+            {stats.filtered ? 'Unsubscribed (in view)' : 'Unsubscribed'}
+          </span>
         </div>
         <div className="mini-stat">
           <span className="mini-stat-value">{stats.added_this_week || 0}</span>
-          <span className="mini-stat-label">Added This Week</span>
+          <span className="mini-stat-label">
+            {stats.filtered ? 'Added this week (in view)' : 'Added This Week'}
+          </span>
         </div>
       </div>
 
@@ -298,7 +316,9 @@ export default function ContactsPage() {
             className="filter-select"
             value={tagFilter}
             onChange={(e) => {
-              handleFilterChange('tag', e.target.value);
+              const value = e.target.value;
+              setTagFilter(value);
+              loadContacts(1, { tag: value });
             }}
             aria-label="Filter by tag"
           >
@@ -311,7 +331,9 @@ export default function ContactsPage() {
             className="filter-select"
             value={lastVisitFilter}
             onChange={(e) => {
-              handleFilterChange('lastVisit', e.target.value);
+              const value = e.target.value;
+              setLastVisitFilter(value);
+              loadContacts(1, { lastVisit: value });
             }}
             aria-label="Filter by last visit"
           >
@@ -422,8 +444,20 @@ export default function ContactsPage() {
             <div className="empty-icon">
               <svg width="48" height="48" fill="none" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round"/><circle cx="9" cy="7" r="4" stroke="#94a3b8" strokeWidth="1.5"/></svg>
             </div>
-            <p>No contacts yet</p>
-            <p className="muted">Import a CSV file or add contacts manually to get started</p>
+            {hasActiveFilters ? (
+              <>
+                <p>No contacts match your filters</p>
+                <p className="muted">Try clearing filters or widening the date range and last-visit criteria.</p>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              </>
+            ) : (
+              <>
+                <p>No contacts yet</p>
+                <p className="muted">Import a CSV file or add contacts manually to get started</p>
+              </>
+            )}
           </div>
         ) : (
           <>

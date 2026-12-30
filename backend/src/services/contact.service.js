@@ -415,7 +415,7 @@ async function buildContactListFilters(tenantId, {
     }
   }
 
-  appendLastVisitCondition(conditions, lastVisit);
+  appendLastVisitCondition(conditions, lastVisit, 'last_visit_at', tenantId);
 
   const visitRange = await visitDateRangeForTenant(tenantId, visitFrom, visitTo);
   if (visitRange) {
@@ -693,17 +693,49 @@ const bulkDeleteContacts = async (tenantId, ids) => {
   return { deletedCount: result.rows.length, ids: result.rows.map((r) => r.id) };
 };
 
-const getContactStats = async (tenantId) => {
+function contactListFiltersActive(filters = {}) {
+  const {
+    search, tag, provider, lastVisit, visitFrom, visitTo,
+  } = filters;
+  if (search || tag || lastVisit || visitFrom || visitTo) return true;
+  return normalizeProviderFilters(provider).length > 0;
+}
+
+const getContactStats = async (tenantId, filters = {}) => {
+  const listFilters = {
+    search: filters.search,
+    tag: filters.tag,
+    provider: filters.provider,
+    lastVisit: filters.lastVisit,
+    sortBy: filters.sortBy,
+    visitFrom: filters.visitFrom,
+    visitTo: filters.visitTo,
+  };
+
+  if (!contactListFiltersActive(listFilters)) {
+    const result = await db.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE unsubscribed = false)::int AS active,
+         COUNT(*) FILTER (WHERE unsubscribed = true)::int AS unsubscribed,
+         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS added_this_week
+       FROM contacts WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    return { ...result.rows[0], filtered: false };
+  }
+
+  const { where, params } = await buildContactListFilters(tenantId, listFilters);
   const result = await db.query(
     `SELECT
        COUNT(*)::int AS total,
        COUNT(*) FILTER (WHERE unsubscribed = false)::int AS active,
        COUNT(*) FILTER (WHERE unsubscribed = true)::int AS unsubscribed,
        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS added_this_week
-     FROM contacts WHERE tenant_id = $1`,
-    [tenantId],
+     FROM contacts WHERE ${where}`,
+    params,
   );
-  return result.rows[0];
+  return { ...result.rows[0], filtered: true };
 };
 
 const formatContact = (row) => ({
